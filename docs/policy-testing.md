@@ -2,7 +2,7 @@
 
 The first runs of a trained policy on the assembled Dukki, 21 and 22/11/2026: what was tested, what was measured, and what each finding means for the robot's settings and for training. The walk policy at zero command is also what the robot stands with, so most of the tests are stands.
 
-The robot now runs the walk policy mpush2 12750 (run `2026-11-25_20-36-09_dukki-walk-mpush2-kp1-kdr`, microduck_rl `dukki-j288`) for walking and for standing still, with robotd's leg filter at 0.84 and head filter at 0.5, the IMU median off and kd 0.07 (section 2). The stand-up policy gentle 10250 is kept for getting up after a fall only (robotd's `policy.stand_only_to_get_up`, section 13). It stands still after stopping on carpet and on a hard floor, gets itself up and hands back to the walk policy, and sits and stands on the sit-stand policy 9248 (section 9). Why the robot is more restless than the simulation, and why its falls lean backwards, are still open (section 15). Sections 3 to 12 trace how it got here, from 21/11/2026; section 13 is the shake after stopping, 26/11/2026; section 14 is left against right, stiffer joints and a policy that sees its joints' recent history, 28 to 29/11/2026.
+The robot now runs the walk policy run D 15995 (run `2026-12-01_02-59-22_dukki-walk-freshD-s4`, microduck_rl `dukki-j288`; section 14.6) for walking and for standing still, with robotd's leg filter at 0.84 and head filter at 0.5, the IMU median off and kd 0.07 (section 2). The stand-up policy softer 10750 is kept for getting up after a fall only (robotd's `policy.stand_only_to_get_up`, section 13; the policy itself, section 14.8). It stands still after stopping on carpet and on a hard floor, gets itself up and hands back to the walk policy, and sits and stands on the sit-stand policy 9248 (section 9). Why the robot is more restless than the simulation, and why its falls lean backwards, are still open (section 15). Sections 3 to 12 trace how it got here, from 21/11/2026; section 13 is the shake after stopping, 26/11/2026; section 14 is left against right, stiffer joints and a policy that sees its joints' recent history, 28 to 29/11/2026.
 
 ## 1. Setup and tools
 
@@ -33,7 +33,7 @@ Simulation tests, `scripts/policy/sim/`, run from a microduck_rl checkout on the
 | Setting | Value | Why |
 |---|---|---|
 | Walk policy | run D 15995, which also stands still | From 01/12/2026: trained from scratch with joint friction drawn around the robot's own; it answers small commands that mpush2 ignored (section 14.6). mpush2 12750 before it (gearplay 10000's recipe fine-tuned on soft ground with bigger pushes; section 13), gearplay 10000 before that (section 8) |
-| Stand slot | stand-up gentle 10250, for getting up only (`policy.stand_only_to_get_up = true`) | Run `2026-11-25_16-21-13_dukki-standup-gentle-kp1-kdr`. Doing the standing too, it shook after every stop on carpet (section 13) |
+| Stand slot | stand-up softer 10750, for getting up only (`policy.stand_only_to_get_up = true`) | From 01/12/2026: run `2026-12-01_20-34-20_dukki-standup-softer-kp1-kdr`, gentle 10250 fine-tuned for a softer get-up (section 14.8). Gentle 10250 before it (run `2026-11-25_16-21-13_dukki-standup-gentle-kp1-kdr`); doing the standing too, that one shook after every stop on carpet (section 13) |
 | kp | 1.0 N·m/rad (`bus.bridge_kp_per_gain = 0.005` × gain 200) | What the Dukki policies train at; robotd's default gave 2.0 |
 | kd | 0.07 N·m·s/rad (`bus.bridge_kd`) | Standing went from restless to still (section 5.7); inside the 0.05 to 0.08 gearplay trained with |
 | IMU median | off (`bus.bridge_imu_median = false`) | It made the IMU about 20 ms later than training allows; section 6 |
@@ -559,6 +559,43 @@ So under load the robot's joints sit at about 0.8 to 1 times the bench fit on av
 Run D 15995 replaced mpush2 12750 in the walk slot on 01/12/2026. It is a walk policy trained from scratch on mpush2's recipe with the mirror loss, a critic that sees the physics, and joint friction drawn around what section 14.5 measured: a level the whole robot shares, 0.6 to 1.4 times the bench fit, times each joint's own 0.7 to 1.4, with one or two leg joints stiffer again in a quarter of the episodes. The runs, the simulation's judging and the robot's command sweep are in `policy-fresh-run-plan.md` section 10.
 
 On the robot, same settings as mpush2 (section 2): it turns on the spot from 0.6 rad/s both ways (mpush2: nothing below 0.8 to the right and 1.0 to the left), walks backwards from 0.10 m/s (mpush2: from 0.15), and sidesteps evenly, 0.11 and 0.09 m/s for 0.20 asked, without turning as it goes. Its top turn rate is lower, 0.93 and 0.82 rad/s for 1.0 asked against 1.04. Walking backwards at 0.15 and 0.20 m/s it turns right at about 0.25 rad/s, which mpush2 did not. Pushed by hand, the user judged it at least as good as mpush2; no recording was taken.
+
+### 14.7 The other policies at the robot's friction, 01/12/2026
+
+Sit-stand 9248, the get-up (gentle 10250) and the jump (11000) all trained on an even draw per joint from 1 to 4 times the bench friction (sit-stand and jump from 1 to 3, ramped to 1 to 4), above the 0.5 to 1.6 the robot's joints measured under load (section 14.5). Blackbox `runs/eval-skills-friction.sh` ran each in simulation with every joint at one multiple, with each joint drawn in 0.8 to 1.1, and with the training draw: gear play, hard floor, kd 0.07, legs filter 0.84, pushes off, 256 robots a row (512 for the jump), one evaluation each. Outputs in `runs/eval/skills_friction/`.
+
+| Measure | 0.5 times | 1 times | 0.8 to 1.1 | 2 times | 3 times | 1 to 4, as trained |
+|---|---|---|---|---|---|---|
+| Sit-stand: rose from seated | 100% | 100% | 99.9% | 100% | 86% | 94% |
+| Sit-stand: peak trunk rate rising, median rad/s | 9.3 | 9.0 | 8.8 | 8.2 | 8.3 | 7.8 |
+| Sit-stand: sat from standing, within 15 mm of the seat | 79% | 77% | 76% | 50% | 31% | 46% |
+| Get-up: stays up, worst of face down, face up and sitting | 99.6% | 99.6% | 99.2% | 99.6% | 87% | 98.8% |
+| Get-up: peak trunk rate from face down, median rad/s | 9.3 | 8.8 | 9.0 | 7.4 | 7.1 | 7.1 |
+| Get-up: rise speed from sitting, median m/s | 0.38 | 0.35 | 0.36 | 0.29 | 0.21 | 0.26 |
+| Jump: jumped once | 99.4% | 99.8% | 99.8% | 99.6% | 75% | 96.5% |
+| Jump: centre of mass rise, median mm | 33.8 | 32.9 | 33.2 | 30.4 | 26.2 | 27.7 |
+| Jump: heading change, median | 14° | 14° | 14° | 9° | 9° | 10° |
+
+None of the three is hurt by the robot's lower friction: each succeeds at least as often at 0.5 to 1.1 times as on the draw it trained on, and all three fall off at 3 times. The motions do come out more energetic at the robot's friction than on the training draw, by 15 to 25% on trunk rate, 20% on jump height and about 40% on the rise from sitting, but the fast sit-stand rise is the policy's own: it is 8.2 rad/s at 2 times as well. Friction alone is not a reason to retrain these. A gentler rise or get-up is a reward question; a fine-tune for one should use run D's friction draw, since below 2 times the rise does not need the force that 3 to 4 times demands.
+
+### 14.8 A softer get-up, 01/12/2026
+
+Two fine-tunes of gentle 10250 on blackbox, 1,500 iterations each, on gentle's recipe (section 11: whole-body contact, no expert, soft ground on half the robots) with run D's friction draw in place of 1 to 4 times, and a stronger cost on trunk rotation while rising. Gentle charged the squared rate above 6 rad/s at weight 5; "softer" charges it above 4 rad/s at weight 5, "softest" above 3 rad/s at weight 10. Scripts `runs/finetune-standup-softer.sh`, `runs/softer-chain.sh`, `runs/eval-softer.sh`; outputs in `runs/eval/softer/`. Simulation only, robot-like (gear play, kd 0.07, legs filter 0.84), 256 robots per start, one evaluation per checkpoint. Each joint's friction drawn in 0.8 to 1.1, hard floor, medians:
+
+| Measure | Gentle 10250 | Softer 10750 | Softer 11749 | Softest 10750 | Softest 11749 |
+|---|---|---|---|---|---|
+| Peak trunk rate from face down, rad/s | 8.9 | 7.2 | 7.9 | 8.3 | 8.3 |
+| Peak trunk rate from face up, rad/s | 7.2 | 6.5 | 7.1 | 7.4 | 8.5 |
+| Peak trunk rate from sitting, rad/s | 6.4 | 4.3 | 4.3 | 3.8 | 3.8 |
+| Peak yaw rate from face up, rad/s | 5.7 | 3.9 | 4.1 | 3.9 | 5.9 |
+| Rise speed from sitting, m/s | 0.36 | 0.23 | 0.26 | 0.29 | 0.29 |
+| Time to upright, face down / face up / sitting, s | 0.24 / 0.72 / 0.22 | 0.32 / 0.94 / 0.40 | 0.30 / 0.86 / 0.38 | 0.32 / 1.37 / 0.26 | 0.32 / 1.24 / 0.30 |
+| Stays up, worst start | 99.2% | 99.2% | 98.8% | 97.3% | 99.6% |
+| Stays up on soft ground 0.06 and 0.09, worst start | 98.0% | 97.7% | 97.7% | 98.0% | 98.4% |
+| Stays up with every joint at 2 times, worst start | 99.2% | 99.2% | 98.8% | 82% | 96% |
+| Stays up with every joint at 3 times, worst start | 84% | 38% | 43% | 2% | 5% |
+
+Softer 10750 is the gentlest across the three starts and as reliable as gentle up to 2 times friction and on soft ground; with more training its face-down and face-up peaks drift back towards gentle's. The stronger cost did not buy more: softest takes almost twice as long from face up and is calmer from sitting, but its peaks from face down and face up are no lower than gentle's, and from face up it fails more often at 2 times. Both lose most of the 3 times row, which the new friction draw no longer trains (the robot's joints measured 0.5 to 1.6 times, section 14.5). The peak rate is one instant of the get-up; the cost is paid over the time spent above its line, so a policy can lower the cost by shortening the fast part without lowering the peak. A slower get-up is not counted against a candidate (the user, 01/12/2026). Softer 10750 is exported as `dukki_standup_softer_10750.onnx` (blackbox `policies/`). It went into the robot's stand slot the same evening, and the user judged by eye that it works well; nothing was recorded. It is the robot's get-up policy from 01/12/2026 (`policies/dukki_standup_softer_10750.onnx`, `scripts/policy/robotd.toml`); to go back, point `stand` at `dukki_standup_gentle_10250.onnx`, still installed, and restart robotd. Side-by-side videos against gentle at 1 times friction: blackbox `runs/videos/getup-softer-10750/` and `runs/videos/getup-softest-11749/` (`runs/videos-getup.sh`).
 
 ## 15. Open items
 

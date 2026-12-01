@@ -9,7 +9,7 @@ To install one, copy it to `/opt/robot/policies/dukki/` on the robot and point a
 | File | Slot | Run (`logs/rsl_rl/...`) | Notes |
 |---|---|---|---|
 | `dukki_walk_freshD_15995.onnx` | `walk`, also standing still | `velocity/2026-12-01_02-59-22_dukki-walk-freshD-s4` | Run D: from scratch, mirror loss, joint friction drawn around the robot's own (0.4 to 2 times, one or two sticky joints); on the robot from 01/12/2026; legs filter 0.84 (policy-fresh-run-plan.md section 10) |
-| `dukki_standup_gentle_10250.onnx` | `stand`, getting up only | `microduck_stand/2026-11-25_16-21-13_dukki-standup-gentle-kp1-kdr` | stand-up 9250 fine-tuned on soft ground with a gentler get-up (section 13) |
+| `dukki_standup_softer_10750.onnx` | `stand`, getting up only | `microduck_stand/2026-12-01_20-34-20_dukki-standup-softer-kp1-kdr` | gentle 10250 fine-tuned with the trunk-rate penalty from 4 rad/s and joint friction drawn around the robot's own: a softer, slower get-up; on the robot from 01/12/2026 (policy-testing.md section 14.8) |
 | `dukki_sitstand_gearplay_9248.onnx` | `sitstand` | `microduck_sitstand/2026-11-22_18-31-58_dukki-sitstand-gearplay-kp1-kdr` | section 9 |
 | `dukki_jump_gearplay_11000.onnx` | skill `jump`, on X | `dukki_jump/2026-11-25_17-18-43_dukki-jump-gearplay-kp1-kdr` | the jump on the gear-play recipe |
 
@@ -34,5 +34,6 @@ To install one, copy it to `/opt/robot/policies/dukki/` on the robot and point a
 | `dukki_standup_gearplay_7499.onnx` | `microduck_stand/2026-11-23_10-09-23_dukki-standup-gearplay-kp1-kdr` | Stand-up with gear play (section 11.1) |
 | `dukki_standup_nobc_9250.onnx` | `microduck_stand/2026-11-23_16-32-59_dukki-standup-nobc-kp1-kdr` | Whole-body contact, no expert; the stand slot 23 to 25/11 (section 11.4) |
 | `dukki_standup_soft_10250.onnx` | `microduck_stand/2026-11-25_15-25-38_dukki-standup-soft-kp1-kdr` | 9250 fine-tuned on soft ground, before gentle |
+| `dukki_standup_gentle_10250.onnx` | `microduck_stand/2026-11-25_16-21-13_dukki-standup-gentle-kp1-kdr` | 9250 fine-tuned on soft ground with a gentler get-up; the stand slot 25/11 to 01/12 (policy-testing.md section 13) |
 | `dukki_sitstand_stops_7749.onnx` | `microduck_sitstand/2026-11-21_19-12-02_dukki-sitstand-stops-kp1-kd0p05` | Sat well, fell backwards rising (section 9) |
 | `dukki_sitstand_softrise_10500.onnx` | `microduck_sitstand/2026-11-22_21-41-36_dukki-sitstand-softrise-kp1-kdr` | A try at a softer rise from the seat |

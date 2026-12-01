@@ -1,5 +1,5 @@
-# Dukki's own settings: the walk policy mpush2 12750 (walking and standing still), stand-up gentle
-# 10250 (getting up after a fall only), sit-stand 9248 and the jump, with the settings that stood and
+# Dukki's own settings: the walk policy run D 15995 (walking and standing still), stand-up softer
+# 10750 (getting up after a fall only), sit-stand 9248 and the jump, with the settings that stood and
 # walked best (docs/policy-testing.md). Calibration tables from hardware/calibration/.
 #
 # Installed as robotd's user layer, /var/lib/robot/robotd.toml, over the microduck dukki template
@@ -40,10 +40,12 @@ mouth_alpha = 0.2
 # mpush2. It also does the standing still (stand_only_to_get_up below). mpush2 12750
 # (dukki_walk_mpush2_12750.onnx, still installed) before it.
 walk = "/opt/robot/policies/dukki/dukki_walk_freshD_15995.onnx"
-# Stand-up gentle 10250 (run 2026-11-25_16-21-13_dukki-standup-gentle-kp1-kdr): 9250 (docs/policy-testing.md
-# section 11) fine-tuned on soft ground, with a penalty on fast trunk motion for a gentler get-up. limp_fall
-# hands a fallen robot to this slot.
-stand = "/opt/robot/policies/dukki/dukki_standup_gentle_10250.onnx"
+# Stand-up softer 10750 (run 2026-12-01_20-34-20_dukki-standup-softer-kp1-kdr): gentle 10250 fine-tuned with
+# the penalty on fast trunk motion starting at 4 rad/s (gentle's started at 6) and joint friction drawn around
+# the robot's own, for a softer, slower get-up (docs/policy-testing.md section 14.8). On the robot from
+# 01/12/2026. Gentle 10250 (dukki_standup_gentle_10250.onnx, still installed) before it: 9250 (section 11)
+# fine-tuned on soft ground. limp_fall hands a fallen robot to this slot.
+stand = "/opt/robot/policies/dukki/dukki_standup_softer_10750.onnx"
 # The stand slot only gets a robot up: once upright and still for 1 s, standing still is the walk policy's.
 # Doing the standing, gentle 10250 shook after every stop on carpet where mpush2 stood still
 # (docs/policy-testing.md section 13; needs microduck dukki 5bcc2571 or later).
