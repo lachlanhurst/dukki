@@ -13,6 +13,13 @@ To install one, copy it to `/opt/robot/policies/dukki/` on the robot and point a
 | `dukki_sitstand_gearplay_9248.onnx` | `sitstand` | `microduck_sitstand/2026-11-22_18-31-58_dukki-sitstand-gearplay-kp1-kdr` | section 9 |
 | `dukki_jump_gearplay_11000.onnx` | skill `jump`, on X | `dukki_jump/2026-11-25_17-18-43_dukki-jump-gearplay-kp1-kdr` | the jump on the gear-play recipe |
 
+## Candidates, not yet on the robot
+
+| File | Run (`logs/rsl_rl/...`) | Notes |
+|---|---|---|
+| `dukki_sitstand_softcap2_10250.onnx` | `microduck_sitstand/2026-12-01_23-51-15_dukki-sitstand-softcap2-kp1-kdr` | 9248 fine-tuned for a softer rise: trunk-rate penalty while rising from 2 rad/s, joint friction drawn around the robot's own. Halves the rise's peak trunk rate in simulation; its sitting must be tried on the robot first (policy-testing.md section 14.9) |
+| `dukki_sitstand_softer_10747.onnx` | `microduck_sitstand/2026-12-01_22-55-51_dukki-sitstand-softer-kp1-kdr` | The same with the penalty from 4 rad/s; the alternative to softcap2 10250 (section 14.9) |
+
 ## Earlier, kept for comparison
 
 | File | Run (`logs/rsl_rl/...`) | Notes |

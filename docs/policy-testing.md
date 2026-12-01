@@ -2,7 +2,7 @@
 
 The first runs of a trained policy on the assembled Dukki, 21 and 22/11/2026: what was tested, what was measured, and what each finding means for the robot's settings and for training. The walk policy at zero command is also what the robot stands with, so most of the tests are stands.
 
-The robot now runs the walk policy run D 15995 (run `2026-12-01_02-59-22_dukki-walk-freshD-s4`, microduck_rl `dukki-j288`; section 14.6) for walking and for standing still, with robotd's leg filter at 0.84 and head filter at 0.5, the IMU median off and kd 0.07 (section 2). The stand-up policy softer 10750 is kept for getting up after a fall only (robotd's `policy.stand_only_to_get_up`, section 13; the policy itself, section 14.8). It stands still after stopping on carpet and on a hard floor, gets itself up and hands back to the walk policy, and sits and stands on the sit-stand policy 9248 (section 9). Why the robot is more restless than the simulation, and why its falls lean backwards, are still open (section 15). Sections 3 to 12 trace how it got here, from 21/11/2026; section 13 is the shake after stopping, 26/11/2026; section 14 is left against right, stiffer joints and a policy that sees its joints' recent history, 28 to 29/11/2026.
+The robot now runs the walk policy run D 15995 (run `2026-12-01_02-59-22_dukki-walk-freshD-s4`, microduck_rl `dukki-j288`; section 14.6) for walking and for standing still, with robotd's leg filter at 0.84 and head filter at 0.5, the IMU median off and kd 0.07 (section 2). The stand-up policy softer 10750 is kept for getting up after a fall only (robotd's `policy.stand_only_to_get_up`, section 13; the policy itself, section 14.8). It stands still after stopping on carpet and on a hard floor, gets itself up and hands back to the walk policy, and sits and stands on the sit-stand policy 9248 (section 9). Why the robot is more restless than the simulation, and why its falls lean backwards, are still open (section 15). Sections 3 to 12 trace how it got here, from 21/11/2026; section 13 is the shake after stopping, 26/11/2026; section 14 is left against right, stiffer joints and a policy that sees its joints' recent history, 28 to 29/11/2026, then joint friction under load, run D on the robot, and a softer get-up and sit-stand rise trained at the robot's friction, 30/11 to 02/12/2026.
 
 ## 1. Setup and tools
 
@@ -597,6 +597,26 @@ Two fine-tunes of gentle 10250 on blackbox, 1,500 iterations each, on gentle's r
 
 Softer 10750 is the gentlest across the three starts and as reliable as gentle up to 2 times friction and on soft ground; with more training its face-down and face-up peaks drift back towards gentle's. The stronger cost did not buy more: softest takes almost twice as long from face up and is calmer from sitting, but its peaks from face down and face up are no lower than gentle's, and from face up it fails more often at 2 times. Both lose most of the 3 times row, which the new friction draw no longer trains (the robot's joints measured 0.5 to 1.6 times, section 14.5). The peak rate is one instant of the get-up; the cost is paid over the time spent above its line, so a policy can lower the cost by shortening the fast part without lowering the peak. A slower get-up is not counted against a candidate (the user, 01/12/2026). Softer 10750 is exported as `dukki_standup_softer_10750.onnx` (blackbox `policies/`). It went into the robot's stand slot the same evening, and the user judged by eye that it works well; nothing was recorded. It is the robot's get-up policy from 01/12/2026 (`policies/dukki_standup_softer_10750.onnx`, `scripts/policy/robotd.toml`); to go back, point `stand` at `dukki_standup_gentle_10250.onnx`, still installed, and restart robotd. Side-by-side videos against gentle at 1 times friction: blackbox `runs/videos/getup-softer-10750/` and `runs/videos/getup-softest-11749/` (`runs/videos-getup.sh`).
 
+### 14.9 A softer sit-stand rise, 01 to 02/12/2026
+
+Sit-stand 9248 rises from seated at about 9 rad/s in simulation at the robot's friction (section 14.7). Two fine-tunes of it on blackbox, 1,500 iterations each to 10747, on its own recipe with run D's friction draw in place of 1 to 4 times and a cost on the squared trunk rate while rising (a stand command, trunk below 105 mm), weight 5: "softer" above 4 rad/s, the softer get-up's line, and "softcap2" above 2 rad/s, the 22/11 soft-rise recipe (section 9) with only the friction changed. Scripts `runs/finetune-sitstand-softer.sh`, `runs/sitsoft-chain.sh`, `runs/eval-sitsoft.sh`; outputs in `runs/eval/sitsoft/`. Simulation only, robot-like (gear play, kd 0.07, legs filter 0.84, pushes off, head at zero), 256 robots a row for 60 s, one evaluation per checkpoint. Soft-rise 10500 is the 22/11 fine-tune that refused to sit on the robot.
+
+| Measure | 9248 | Soft-rise 10500 | Softer 9750 | Softer 10747 | Softcap2 10250 | Softcap2 10747 |
+|---|---|---|---|---|---|---|
+| Friction 0.8 to 1.1: peak trunk rate rising, median (90%), rad/s | 8.9 (11.0) | 6.9 (9.0) | 5.0 (7.2) | 4.6 (8.0) | 4.9 (8.6) | 4.3 (8.6) |
+| Rise speed, median m/s | 0.34 | 0.34 | 0.22 | 0.22 | 0.24 | 0.23 |
+| Time to standing height, median s | 0.20 | 0.18 | 0.30 | 0.30 | 0.28 | 0.28 |
+| Rose from seated | 99.9% | 99.9% | 99.9% | 99.7% | 99.9% | 99.9% |
+| Sat from standing | 73% | 76% | 100% | 100% | 99.9% | 99.7% |
+| Every joint at 2 times: rose / sat | 100% / 50% | 99.6% / 55% | 99.5% / 83% | 98.2% / 93% | 99.9% / 90% | 99.7% / 91% |
+| Every joint at 3 times: rose / sat | 86% / 28% | 88% / 26% | 52% / 44% | 41% / 47% | 33% / 54% | 34% / 50% |
+| Soft ground 0.06: rose / sat | 99.0% / 73% | 99.9% / 71% | 99.3% / 99.7% | 98.5% / 99.9% | 100% / 99.7% | 99.7% / 100% |
+| Soft ground 0.06: peak trunk rate rising, median (90%), rad/s | 8.8 (12.1) | 7.7 (11.5) | 5.8 (10.5) | 5.4 (10.7) | 4.6 (10.4) | 4.9 (9.7) |
+
+Both runs about halve the rise's peak trunk rate at the robot's friction and take half as long again to stand, and both sit nearly every time where 9248 sits three times in four. Where the cost starts, 4 or 2 rad/s, made little difference; soft-rise 10500 had the 2 rad/s cost on the old friction and reached 6.9, so the friction draw probably did most of the work, but no run changed the friction alone. At 3 times friction both rise a third to a half of the time, and violently when they do (median about 10 rad/s, 90% about 20); the new draw no longer trains there. Softcap2 10747 moves more while seated (peak trunk rate 6.4 rad/s at 90%, against 3.2 to 3.8 for the others). The candidate is softcap2 10250: it fails to rise about once in 750 up to 2 times friction and on soft ground. It and softer 10747 are exported (`policies/dukki_sitstand_softcap2_10250.onnx`, `dukki_sitstand_softer_10747.onnx`), in the same format as the newer exports (14 joints in the metadata; 9248's file lists the gear-play joints too). Side-by-side videos against 9248: blackbox `runs/videos/sitstand-softcap2-10250/`, `runs/videos/sitstand-softer-10747/`.
+
+The simulated sit rate still does not tell a policy that sits on the robot from one that refuses: 9248 (8 of 8 on the robot) and soft-rise 10500 (0 of 3) both sit about three times in four here. The simulated rise rate has been closer: soft-rise 10500 reads 6.9 rad/s here and its one rise on the robot was 7.6. So a candidate's sitting has to be tried on the robot before anything else is read into its numbers. Not on the robot yet.
+
 ## 15. Open items
 
 - Find the give that lets the trunk move ahead of the joints (section 5.8): with the servos holding home, push the trunk gently and log the gyro, rotor positions and output encoders together. Then set the backlash model's play from it.
@@ -606,7 +626,7 @@ Softer 10750 is the gentlest across the three starts and as reliable as gentle u
 - Which of rotor position and output encoder is right after use (section 5.3): hard stops at power-up and after a session.
 - The IMU against the legs, about 5° (section 5.2): the mount or the jig.
 - robotd's odometry for Dukki's legs, and its pick-up detection model, missing from the install (`pickup_detector.onnx`).
-- A softer rise for sit-stand (section 9): 9248 rises reliably but at 5 to 8 rad/s.
+- A softer rise for sit-stand (sections 9 and 14.9): 9248 rises reliably but at 5 to 8 rad/s. Softcap2 10250 halves it in simulation; its sitting and its rise are still to be tried on the robot.
 - Stand-up on carpet (section 11.4): training on softer ground with torsional friction at the soles, then a soft-ground row in the robot-like evaluation.
 - `limp_fall` during a get-up (section 11.4): a short hold-off after the stand policy starts from lying down, and whether its 26° trigger cuts recoverable leans short (a run or two with it off, hands ready).
 - Face up at home pose reads about 13° more upright on the robot than in simulation (section 11.2): something on its back or head.
