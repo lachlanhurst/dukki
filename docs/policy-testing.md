@@ -2,7 +2,7 @@
 
 The first runs of a trained policy on the assembled Dukki, 21 and 22/11/2026: what was tested, what was measured, and what each finding means for the robot's settings and for training. The walk policy at zero command is also what the robot stands with, so most of the tests are stands.
 
-The robot now runs the walk policy mpush2 12750 (run `2026-11-25_20-36-09_dukki-walk-mpush2-kp1-kdr`, microduck_rl `dukki-j288`) for walking and for standing still, with robotd's leg filter at 0.84 and head filter at 0.5, the IMU median off and kd 0.07 (section 2). The stand-up policy gentle 10250 is kept for getting up after a fall only (robotd's `policy.stand_only_to_get_up`, section 13). It stands still after stopping on carpet and on a hard floor, gets itself up and hands back to the walk policy, and sits and stands on the sit-stand policy 9248 (section 9). Why the robot is more restless than the simulation, and why its falls lean backwards, are still open (section 14). Sections 3 to 12 trace how it got here, from 21/11/2026; section 13 is the shake after stopping, 26/11/2026.
+The robot now runs the walk policy mpush2 12750 (run `2026-11-25_20-36-09_dukki-walk-mpush2-kp1-kdr`, microduck_rl `dukki-j288`) for walking and for standing still, with robotd's leg filter at 0.84 and head filter at 0.5, the IMU median off and kd 0.07 (section 2). The stand-up policy gentle 10250 is kept for getting up after a fall only (robotd's `policy.stand_only_to_get_up`, section 13). It stands still after stopping on carpet and on a hard floor, gets itself up and hands back to the walk policy, and sits and stands on the sit-stand policy 9248 (section 9). Why the robot is more restless than the simulation, and why its falls lean backwards, are still open (section 15). Sections 3 to 12 trace how it got here, from 21/11/2026; section 13 is the shake after stopping, 26/11/2026; section 14 is left against right, stiffer joints and a policy that sees its joints' recent history, 28 to 29/11/2026.
 
 ## 1. Setup and tools
 
@@ -18,6 +18,7 @@ Robot tests, `scripts/policy/`, copied to the robot's `/tmp` and run there over 
 - `fall_cycles.py [N]` drops a standing robot limp (policy and torque off), waits 3 s, and turns the policy back on to get up, N times, recording to `/tmp/fall_cycles.json`. `flip_record.py [seconds]` records the trunk gyro and gravity while the robot is turned by hand and prints per-second peaks (the IMU range check, section 11.3).
 - `speed_record.py [seconds] [out]` records robotd's state stream and the head ToF while someone drives the robot from the pad, writing every message to `<out>.part` as it goes so a power cut keeps the data. `stop_summary.py` (on the Mac) reads one or more recordings and reports how still the robot stands after each stop: the twist rate in the first second and later, stands of 5 s or more, the fore-aft sway from 2 s on and which leg targets swing, and the stops grouped by what came before (section 13).
 - `stand_summary.py` prints, per 5 s, the action change per tick, the gyro and the worst tilt, the restless seconds (action change above 0.03 rad a tick) and robotd's loop timing. `timeline.py` is a per-second view; `obs_compare.py` compares the robot's inputs with the simulation's.
+- `cmd_sweep.py` runs sets of step commands on the robot (turning on the spot, forward and back, sideways, arcs), each held a few seconds and then stopped, recording the state stream; `cmd_sweep_summary.py` (on the Mac, from a microduck_rl checkout) reports what each command got, how fast it rose and what the robot coasted after the stop, and reads microduck_rl's simulated sweep too (section 14.1). `leg_track.py` reads a `cmd_sweep.py` recording and compares the legs joint by joint, the right mirrored onto the left: the mean and RMS of target minus joint, the commanded torque against the direction of motion (a friction measure), and the current (section 14.3). `limp_record.py` records the joints with the servos off while someone moves them by hand, for the travel checks in `hardware.md` section 12.
 
 Simulation tests, `scripts/policy/sim/`, run from a microduck_rl checkout on the training host with microduck_rl's `scripts/dukki_eval.py` setup (training randomisation kept, pushes off):
 
@@ -31,7 +32,7 @@ Simulation tests, `scripts/policy/sim/`, run from a microduck_rl checkout on the
 
 | Setting | Value | Why |
 |---|---|---|
-| Walk policy | mpush2 12750, which also stands still | Gearplay 10000's recipe fine-tuned on soft ground with bigger pushes (microduck_rl `dukki_terrain.py`); standing still it beat the stand-up policy on carpet (section 13). Gearplay 10000 before it (section 8) |
+| Walk policy | run D 15995, which also stands still | From 01/12/2026: trained from scratch with joint friction drawn around the robot's own; it answers small commands that mpush2 ignored (section 14.6). mpush2 12750 before it (gearplay 10000's recipe fine-tuned on soft ground with bigger pushes; section 13), gearplay 10000 before that (section 8) |
 | Stand slot | stand-up gentle 10250, for getting up only (`policy.stand_only_to_get_up = true`) | Run `2026-11-25_16-21-13_dukki-standup-gentle-kp1-kdr`. Doing the standing too, it shook after every stop on carpet (section 13) |
 | kp | 1.0 N·m/rad (`bus.bridge_kp_per_gain = 0.005` × gain 200) | What the Dukki policies train at; robotd's default gave 2.0 |
 | kd | 0.07 N·m·s/rad (`bus.bridge_kd`) | Standing went from restless to still (section 5.7); inside the 0.05 to 0.08 gearplay trained with |
@@ -168,7 +169,7 @@ In simulation more kd does nothing at normal friction and costs walks at high fr
 
 ### 5.8 Body motion ahead of the joints
 
-With both feet planted, the trunk's pitch rate is the sum of each leg's pitch joint rates. In the restless stands the gyro's pitch rate leads that sum, taken from the rotor positions, by about 34 ms (correlation 0.6 to 0.7, five recordings). A rigid robot cannot do that. Something lets the body move before the servos register it: gear play under load, the frame flexing, or the soles. The simulation's backlash variant did not reproduce the restlessness, so its play is not that something. Measuring where the give is (push the trunk with the servos holding home and compare gyro, rotor and output encoder) is the next step (section 14). Section 8 found that the backlash model, with more friction, does reproduce the backward falls, and that training with it fixed walking backwards on the robot.
+With both feet planted, the trunk's pitch rate is the sum of each leg's pitch joint rates. In the restless stands the gyro's pitch rate leads that sum, taken from the rotor positions, by about 34 ms (correlation 0.6 to 0.7, five recordings). A rigid robot cannot do that. Something lets the body move before the servos register it: gear play under load, the frame flexing, or the soles. The simulation's backlash variant did not reproduce the restlessness, so its play is not that something. Measuring where the give is (push the trunk with the servos holding home and compare gyro, rotor and output encoder) is the next step (section 15). Section 8 found that the backlash model, with more friction, does reproduce the backward falls, and that training with it fixed walking backwards on the robot.
 
 ## 6. Timing and the IMU median
 
@@ -466,9 +467,100 @@ On the hard floor, the walk policy standing at legs 0.85 swayed fore and aft at 
 | 0.84 | 5% | 0.03 to 0.06 in 6 of 12; 0.10 to 0.82 in the rest, short bursts that die out | 0.02 | 0% |
 | 0.85 | 0 to 1% | 0.02 to 0.09 | 0.51 | 100% |
 
-0.84 is the setting that stands still on both floors. The window is narrow, so a change in the robot, the soles or the floor may need it moved, and a walk policy whose standing holds across a wider range of the filter would be better (section 14). The first second after a stop still wobbles, as it always has, and the few stops that kept shaking at 0.85 came after walking backwards.
+0.84 is the setting that stands still on both floors. The window is narrow, so a change in the robot, the soles or the floor may need it moved, and a walk policy whose standing holds across a wider range of the filter would be better (section 15). The first second after a stop still wobbles, as it always has, and the few stops that kept shaking at 0.85 came after walking backwards.
 
-## 14. Open items
+## 14. Left against right: stiffer joints and a policy with a memory, 28 to 29/11/2026
+
+The robot sidesteps left about twice as fast as right and veers right walking straight, about 0.1 rad/s; in simulation it does neither. Standing, each joint sits short of its target by its load divided by kp (the hip rolls by 13 to 15° at kp 1.0, 0.23 to 0.25 N·m), and the two legs differ by 2 to 3.5° on several joints. These tests asked whether stiffer joints, or a policy that can tell how its own joints are responding, would even it out. Neither did. Robot recordings are in `scratch/cmd_sweep/`, `scratch/cmd_sweep_kp2/` and `scratch/push_kp2/`; the training and evaluation scripts are on the training host under `runs/` (`kp-chain.sh`, `hist-chain.sh`, `friction-check.sh`).
+
+### 14.1 The command sweep
+
+`cmd_sweep.py` on mpush2 12750 with the robot's settings, in a 1 m clear space (28/11/2026). From standing it did not turn on the spot at all up to +0.8 rad/s left or −0.6 right; ±1.0 gave ±1.04. It did not sidestep below 0.15 m/s, and at 0.15 went 0.11 left against 0.05 right. Forward 0.05 and back 0.1 did nothing, +0.1 gave 0.13. Walking straight it veered right about 0.1 rad/s, and arcs at 0.15 m/s with ±0.4 rad/s turned +0.39 and −0.49. microduck_rl's `scripts/dukki_cmd_sweep.py` at the robot's friction (0.8 to 1.1 times the bench fit) found the same dead zones. Each sweep ends about 110° left of where it started, so the robot needs turning back between runs.
+
+### 14.2 Stiffer joints
+
+Three fine-tunes of mpush2 12750 on its recipe, 1500 iterations each, differing only in the gains: kp 1.0, 1.5 and 2.0 N·m/rad (kd 0.05, 0.07 and 0.08, each randomised around that), each evaluated at its own gains. At the last checkpoint (14249), in simulation:
+
+- kp 1.5 halved the standing errors (hip roll −8.5° to −3.4°); kp 2 left about 3° on the hip rolls and almost none on the hip pitches.
+- kp 2 answered small commands best at the robot's friction: a 0.4 rad/s turn on the spot started 58% of the time left and 83% right, back 0.1 m/s 50%, sideways −0.15 m/s every time, and a 1.0 rad/s turn at 1 to 3 times friction reached 0.86.
+- But kp 2 also drifted left on its own (+0.11 rad/s at 0.15 m/s with even friction), turned +0.28 rad/s while sidestepping right, turned right more slowly than left at ±1.0 (−0.81), and fell 13 times in 32 walking backwards at 3 to 5 times friction, against 6 or 7 at kp 1.
+- With the right leg at 2 or 3 times friction, which reproduces the robot's standing posture and its right veer (section 14.4), no gain reduced the veer, and kp 1.5 veered more (−0.15 and −0.23 rad/s against −0.03).
+
+kp 2 14249 on the robot (exported as `policies/dukki_walk_gain_kp2_14249.onnx`): policy gain 400 × `bridge_kp_per_gain` 0.005, `bridge_kd` 0.10, `standing_gain_ratio` 0.5, the jump's `gain_ratio` 0.5, 28/11/2026:
+
+| | kp 1.0, mpush2 12750 | kp 2.0, 14249 |
+|---|---|---|
+| Smallest turn on the spot that turns, left / right, rad/s | +1.0 / −0.8 | +0.8 / −0.4 |
+| Turn on the spot ±1.0, rad/s | +1.04 / −1.04 | +1.02 / −0.78 |
+| Back 0.15 m/s | −0.18 | nothing |
+| Sidestep | left about twice right | left about twice right, and it turns away from the step (+0.35 rad/s stepping right) |
+| Arcs at 0.15 m/s, ±0.4 rad/s | +0.39 / −0.49 | +0.14 / −0.69 |
+
+Forward speeds were right at both gains. Pushed for a minute at kp 2 it fell backwards once, at 18 s, and was up again by 21 s. In simulation kp 2 turned +1.05 and −0.81 for ±1.0, as the robot did, so the uneven full turns are the network's own; the sidestep and the right veer, which the simulation does not have, come from the robot, and stiffness did not remove them. The robot went back to kp 1.0 and mpush2.
+
+### 14.3 Joint by joint
+
+`leg_track.py` on recordings at kp 2: 8 s each of walking at 0.15 m/s and turning ±1.0 on the spot, in 2 m of clear floor. The hip yaws, rolls and pitches and the ankles track alike on both sides. The right knee does not. Left / right mirrored, mean target minus joint (deg), mean current (mA) and the commanded torque against the direction of motion (N·m, a friction measure):
+
+| | Walking 0.15 m/s | Turning left | Turning right |
+|---|---|---|---|
+| Before the right knee was rebuilt: target minus joint | −4.4 / −6.2 | −2.7 / −6.7 | −3.9 / −6.4 |
+| current | 345 / 442 | 256 / 438 | 315 / 449 |
+| against motion | 0.20 / 0.30 | 0.18 / 0.19 | 0.16 / 0.24 |
+| After: target minus joint | −4.2 / −6.3 | −3.9 / −5.8 | −5.2 / −5.1 |
+| current | 350 / 438 | 321 / 397 | 366 / 405 |
+| against motion | 0.26 / 0.25 | 0.20 / 0.21 | 0.16 / 0.19 |
+
+The right knee sags about 2° more and draws about 90 mA more walking forwards and turning left, before the rebuild and after it. What it loses against motion is a different matter. Averaged over a second (a leaky average, which takes out where each leg is in its stride), the left knee minus the right walking forwards was −0.05 to −0.06 N·m at 0.1 and 0.15 m/s at kp 1.0 (the command sweep of section 14.1) and −0.09 at kp 2 before the rebuild, and +0.01 after it; turning right, −0.08 before and −0.04 after. So the right knee did lose more under load, though not in the air (on 25/11 the knees swept evenly, section 12.2), and the rebuild took most of that away. Standing still it is the left knee that carries more (−5.9 against −4.6°), and both knees then draw about 1.8 A per N·m commanded, the J288's 0.56 N·m/A, so the current follows the commanded torque and the knees' servos agree; walking, the ratio is skewed by timing and means little. The knees' and ankles' stops were checked as a result, and mirror each other to about 1° (`hardware.md` section 12).
+
+What is left after the rebuild is a difference in torque, not in friction, and it comes from the policy. Rechecked 29/11/2026 after the right knee's mounting screws were changed for shorter ones (in case the longer ones touched the servo's body), at kp 1.0 and driven from the pad (`scratch/knee_screws/`):
+
+- In the air (`joint_sweep`, ±15°), the knees lose the same, 0.023 left and 0.022 N·m right at 0.5 Hz, as on 25/11 with the longer screws (0.026 and 0.023).
+- Turning on the spot, they lose the same against motion (0.15 and 0.13 N·m left turn, 0.16 and 0.17 right), but the right knee draws 311 to 369 mA against the left's 221 and sits 2 to 5° further from its target.
+- On a kitchen scale, one foot at a time with the other on a spacer of the same height, the two feet carry about the same weight.
+- Standing, both knees sit at the same angle (−1.3 and −1.4°, the hip pitches both at −28.9°), but the policy aims the right knee 12° away from where it sits against 7° for the left, and the right ankle 4.4° against 1.1°, while the left hip pitch works harder. A standing leg can carry the same weight with different shares between hip, knee and ankle, pressing more through the toe or the heel, and the gearbox's stiction lets whichever share the policy chose persist.
+- The policy does the same in simulation, on a model whose two sides mirror exactly: the kp 1.0 run of section 14.2 stands with its knees 9.5° and 6.4° from target, there the left working harder.
+
+So the right knee works harder than it needs to because of how the policy shares the work, not because it is loaded or stiff. Swapping or replacing the servo would not change that; a policy trained with the mirror loss might.
+
+### 14.4 Current as an input, and a short memory
+
+Would giving the policy the servos' currents let it learn the friction and allow for it? No. The J288's current is its own position loop's torque, kp × (target − position) − kd × speed, with position and speed on the rotor side, and the policy already sees all three in each frame: its last action is the target. In simulation the current would add nothing it does not have; on the robot it would add a sensor's noise and offsets. Friction shows only over time, as a joint moving less than its torque should have moved it. The walk policies see a single frame (61 inputs, no memory), so they cannot measure it, and training's per-joint friction (1 to 4 times the bench fit) teaches them one gait that copes with the whole range rather than one that adapts.
+
+So the test was a memory: microduck_rl's `DUKKI_HISTORY` gives the policy the last 4 or 8 ticks of joint positions, joint speeds and actions (187 or 355 inputs). mpush2 12750 was widened to take them, with the new inputs at zero weight, so it started out acting exactly as mpush2 (checked in simulation to 3 × 10⁻⁷ rad), and fine-tuned on the recipe of the kp 1.0 run in section 14.2, which serves as the control (runs `*_dukki-walk-hist4` and `*_dukki-walk-hist8`). The left against right friction check (`friction-check.sh`) puts one leg at 2 or 3 times friction; with the right leg sticky the control veers right, as the robot does. At 14249:
+
+| | Control, one frame | 4 frames | 8 frames |
+|---|---|---|---|
+| Veer at 0.15 m/s with the right leg at 2 / 3 times friction, change from even friction, rad/s | −0.09 / −0.09 | −0.07 / −0.11 | −0.03 / −0.07 |
+| Turn ±1.0 walking 0.15 m/s, rad/s | +1.12 / −0.97 | +1.10 / −1.10 | +1.03 / −1.08 |
+| Heading drift at 0.5 m/s, deg per 7 s | 50 | 48 | 30 |
+| Sidestep 0.2 m/s from standing, left / right, m/s | +0.125 / −0.096 | +0.114 / −0.101 | +0.080 / −0.109 |
+| At the robot's friction: a −0.6 rad/s turn on the spot starts | 92% | 96% | 42% |
+| At the robot's friction: a +0.10 m/s sidestep starts | 88% | 54% | 25% |
+| Falls on the terrain, of 600 | 28 | 22 | 17 |
+| Falls walking backwards at 3 to 5 times friction, of 32 | 7 | 12 | 7 |
+
+A memory barely touched the sticky leg's veer. 8 frames made turns while walking even and halved the heading drift, but it stopped answering small commands from standing, where the robot's dead zones already are, and sidestepped faster right than left, the opposite of the robot. A checkpoint of the 4-frame run (13750) turned on the spot at 0.81 rad/s at 1 to 3 times friction against the control's 0.45, but its last checkpoint fell back to 0.44, so that was the checkpoint, not the memory. Neither went to the robot, which would also need robotd to stack the frames. These runs had no straight-walking term (microduck_rl's `DUKKI_STRAIGHT` was off), so nothing paid the policy to use the memory to cancel a small veer; that combination is untried. The code is not kept (it stays uncommitted on the training host).
+
+### 14.5 Joint friction under load, 30/11/2026
+
+Training draws each joint's friction between 0.8 and 4 times the bench fit; only the joints in the air had been measured, at 0.8 to 1.1 times (section 12.2). This compares the robot walking with the simulator at known multiples, from recordings already held: turns on the spot at ±1.0 driven from the pad on 29/11 (`scratch/knee_screws/short_screws_1.jsonl`, 11 s after the first 1.5 s of each turn) and the command sweep of 28/11 (`scratch/cmd_sweep/`, turns, forward and back at 0.15 and 0.20 m/s, sidesteps at 0.20, 1.5 to 2.5 s each, before the right knee was rebuilt). All on mpush2 12750 at kp 1.0.
+
+microduck_rl's `dukki_fast_probe.py --track` (new, uncommitted) writes what robotd's state stream holds, per tick and per leg joint: the reading, the target and the motor torque. `runs/friction-load.sh` on the training host runs the same commands with every joint at 0.5, 0.75, 1, 1.5, 2, 3 and 4 times, 24 robots each. `scratch/friction_load/leg_friction.py` then treats both the same way: speed from the readings, the torque the servo was asked for when it took the reading (kp × (the previous tick's target − reading) − kd × speed), and the loss, the mean of torque × speed over the mean speed. That torque matches the servo's own current on the robot (correlation 0.94, ratio 0.93) and the motor torque in the simulator (0.8 to 0.9, ratio 1.03 to 1.09), at the same one-tick offset in both, so the two records are paired alike. The loss is friction plus whatever work on the load does not cancel over a stride; the second is the same in both only as far as the gait is.
+
+- The one multiple that fits all ten leg joints best is 0.75 to 0.85 over all the recordings, and 0.5 to 1.2 for any single one. The misfit is 0.023 N·m RMS at the best fit, 0.024 at 1 times, 0.031 at 1.5 and 0.043 at 2. So 0.75 cannot be told from 1, 1.5 is a worse fit, and 2 is ruled out.
+- Per joint, over all the recordings, left / right: hip yaw 0.5 or less / 1.5, hip roll 0.5 to 0.75 / 0.6 to 0.85, hip pitch 0.6 / 1.3, knee 0.8 to 0.95 / 0.9 to 1.0, ankle 0.5 or less / 1.2. Each is good to about half a multiple. The right leg is the stickier one at the hip yaw, hip pitch and ankle, which agrees with the right veer (section 14.1); no joint reaches 2. The hip rolls, never swept in the air, are among the freest.
+- What the policy does at each multiple says the same. With every joint at the same multiple, mpush2 turns +1.0 at 1.07, 1.06, 1.05, 0.85, 0.59, 0.12 and 0.01 rad/s for 0.5, 0.75, 1, 1.5, 2, 3 and 4 times (right turns: 1.04 at 1, 0.99 at 1.5, 0.93 at 2, 0.12 at 3), and at 4 times it falls 13 times in 24 walking forwards at 0.15 m/s. The robot turned at 1.05 to 1.19.
+
+So under load the robot's joints sit at about 0.8 to 1 times the bench fit on average, and between 0.5 and 1.6 joint by joint: the bottom edge of what training draws from, whose middle is 2.4. Limits: every joint had the same multiple in the simulator; the recordings are short; the friction law's shape under load is taken as fitted and only scaled; and the gaits do not match exactly (walking back at 0.15 m/s the simulator shuffles where the robot walks). Why training without high friction gave policies that fell backwards on the robot (section 8) is not explained by this: the friction there was standing in for something else.
+
+### 14.6 Run D on the robot, 01/12/2026
+
+Run D 15995 replaced mpush2 12750 in the walk slot on 01/12/2026. It is a walk policy trained from scratch on mpush2's recipe with the mirror loss, a critic that sees the physics, and joint friction drawn around what section 14.5 measured: a level the whole robot shares, 0.6 to 1.4 times the bench fit, times each joint's own 0.7 to 1.4, with one or two leg joints stiffer again in a quarter of the episodes. The runs, the simulation's judging and the robot's command sweep are in `policy-fresh-run-plan.md` section 10.
+
+On the robot, same settings as mpush2 (section 2): it turns on the spot from 0.6 rad/s both ways (mpush2: nothing below 0.8 to the right and 1.0 to the left), walks backwards from 0.10 m/s (mpush2: from 0.15), and sidesteps evenly, 0.11 and 0.09 m/s for 0.20 asked, without turning as it goes. Its top turn rate is lower, 0.93 and 0.82 rad/s for 1.0 asked against 1.04. Walking backwards at 0.15 and 0.20 m/s it turns right at about 0.25 rad/s, which mpush2 did not. Pushed by hand, the user judged it at least as good as mpush2; no recording was taken.
+
+## 15. Open items
 
 - Find the give that lets the trunk move ahead of the joints (section 5.8): with the servos holding home, push the trunk gently and log the gyro, rotor positions and output encoders together. Then set the backlash model's play from it.
 - Turning in place that survives high friction: stop the ramp near 3 times, a yaw reward that still pays at large errors, or turn-in-place practice of its own. Gearplay 10000 is the last checkpoint of its run that turns.
@@ -486,4 +578,9 @@ On the hard floor, the walk policy standing at legs 0.85 swayed fore and aft at 
 - Stops after walking backwards on carpet shook more often than others (section 13.6): more of them in a recording, then the stillness evaluation with a backward command.
 - The handover from the stand-up to the walk policy jumps the leg targets 5 to 8.5° in a tick (section 13.5): harmless so far, but robotd could blend it.
 - Hard sideways pushes spin the robot and it then falls backwards (section 8).
+- The policy sharing the standing and walking work unevenly between the legs' joints (section 14.3): check whether a mirror-trained checkpoint shares it more evenly in simulation before trying one on the robot.
+- Whether the right veer walking straight survived the right knee's rebuild (section 14.3): the knee's extra loss under load went with it, and no straight walk has been recorded since.
+- The sidestep (left about twice right) and the right veer, which neither stiffer joints nor a memory removed (section 14).
+- Run D (section 14.6): the right turn while walking backwards; a recorded push test, and mpush2 back to back on the same day; whether it keeps turning as the joints warm or stiffen past what it trained on (every joint at 2 times it still turns in simulation, at 3 times it does not).
+- `JOINT_TRAVEL_DEG` for the left knee and the ankles, from the 28/11/2026 recheck (`hardware.md` section 12), in microduck and microduck_rl.
 - Sweep the hip rolls (section 12.2), and randomise friction by joint and direction in training, sized from the sweeps (extra drag up to about 0.05 N·m on a random side), so the next sticky joint costs less; friction fine-tunes have cost turning on the spot before (section 8), so judge it on the on-the-spot turns.
