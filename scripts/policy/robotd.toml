@@ -33,11 +33,13 @@ mouth_alpha = 0.2
 # not run on this robot. Settings match the training env (microduck_rl Mjlab-Velocity-Flat-Dukki):
 # action scale 1.0, and no battery-voltage scaling (the J288 loop does not depend on supply).
 [policy]
-# mpush2 12750 (run 2026-11-25_20-36-09_dukki-walk-mpush2-kp1-kdr): gearplay 10000's recipe (gear play,
-# joint friction 1 to 4 times the bench fit, kd 0.05 to 0.08) fine-tuned on soft ground with bigger
-# pushes. It also does the standing still (stand_only_to_get_up below). Gearplay 10000
-# (dukki_walk_gearplay_10000.onnx, still installed) before it.
-walk = "/opt/robot/policies/dukki/dukki_walk_mpush2_12750.onnx"
+# Run D 15995 (run 2026-12-01_02-59-22_dukki-walk-freshD-s4): trained from scratch with the mirror loss, the
+# critic seeing the physics, and joint friction drawn around the robot's own (0.4 to 2 times the bench fit,
+# one or two sticky leg joints; docs/policy-fresh-run-plan.md section 10). On the robot from 01/12/2026: it
+# turns on the spot from 0.6 rad/s and walks backwards from 0.10 m/s, and took pushes at least as well as
+# mpush2. It also does the standing still (stand_only_to_get_up below). mpush2 12750
+# (dukki_walk_mpush2_12750.onnx, still installed) before it.
+walk = "/opt/robot/policies/dukki/dukki_walk_freshD_15995.onnx"
 # Stand-up gentle 10250 (run 2026-11-25_16-21-13_dukki-standup-gentle-kp1-kdr): 9250 (docs/policy-testing.md
 # section 11) fine-tuned on soft ground, with a penalty on fast trunk motion for a gentler get-up. limp_fall
 # hands a fallen robot to this slot.
