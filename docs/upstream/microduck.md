@@ -5,7 +5,7 @@ have reviewed, and what it means for the Unitree J288 rework. One entry per revi
 entry is at the top. Sibling files in this folder will track `microduck_rl` and any other source
 repositories once a baseline commit has been recorded for them.
 
-Last reviewed commit: `56424efe` (18/11/2026, the release 0.23.0 merge), reviewed 23/11/2026. Our copy in `../microduck` tracks upstream on `main`; our work goes on the `dukki` branch (renamed from `unitree` 03/10/2026), which has this merged in (merge `955cbb5`, 23/11/2026).
+Last reviewed commit: `8174c33b` (03/12/2026, after release 0.23.2), reviewed 04/12/2026. Our copy in `../microduck` tracks upstream on `main`; our work goes on the `dukki` branch (renamed from `unitree` 03/10/2026), which has this merged in (merge `ef2d7ce`, 04/12/2026).
 
 The action lists in the older entries are marked with their status at 22/11/2026.
 
@@ -14,6 +14,122 @@ How to add an entry: note the previous "last reviewed" hash, run `git log --onel
 `robotd-params`, `kinematics`, `odometry`, `deploy/robotd.toml` and `duck-ipc-proto`, then write up
 what matters here. Skip things that only affect the console, Hugging Face Spaces or CI unless they
 change a robot-side interface.
+
+---
+
+## 56424ef (18/11/2026) to 8174c33 (03/12/2026)
+
+Releases 0.23.1 (23/11/2026) and 0.23.2 (03/12/2026), plus `main` to 03/12. 43 non-merge commits,
+87 files changed, about 11,400 lines added. `API_VERSION` 68 to 72, `MODEL_API` 2 to 3. Reviewed
+and merged into `dukki` 04/12/2026 (merge `ef2d7ce`). The two changes that touch Dukki are
+policies that drive the mouth and robotd loading ONNX Runtime by its versioned name. The rest is
+following a duck or a person, seated skills, a reworked chorale, a better laser dot detector,
+frame timestamps on the robot clock, `duckctl report` and `record`, and updater fixes.
+`kinematics`, `odometry` and the `RobotIo` seam are unchanged.
+
+### 1. Merge notes
+
+Two files conflicted, both over the mouth (section 2):
+
+- `duck-control/src/model.rs`: Dukki keeps `MOUTH_CLOSED` −8°, `MOUTH_OPEN` +21° and
+  `MOUTH_CLOSED_MARGIN_DEG`, under upstream's new doc for the two policy families. Upstream's test
+  `the_mouth_command_is_the_mouth_target_closed_by_default_and_clamped` pinned the training side's
+  −5°..+30° and now pins Dukki's −0.1396..+0.3665 rad.
+- `robotd/src/main.rs`: the mouth opening is still our eased client opening (`mouth_ema`) or the
+  idle yawn's, whichever is wider. Upstream's version used the raw client opening. The same opening
+  now also becomes upstream's mouth command.
+
+Checks: `scripts/policy/robotd.toml` loads as the user layer over the merged
+`deploy/robotd.toml` with no key ignored and nothing rejected. Every Dukki policy is the legacy
+61 → 14 shape (section 2), so it loads as before.
+
+Tests after the merge (macOS, `cargo test --workspace --exclude nfc --exclude configd`): 2153
+passed, 1 failed, the known `expressd.conf` packaging test. The ONNX Runtime tests are ignored on
+the Mac, as before. `robotd`, `robotctl`, `tofd`, `mediad`, `expressd`, `sounds` and `padd` build
+for the board. Not yet installed on the robot (section 3 first).
+
+### 2. Policies that drive the mouth
+
+`2f83597`, `6363541`, `075951c`. A second policy family: `obs[1,65] → actions[1,15]`, where the
+mouth is a policy joint (action 9) and `obs[64]` is the mouth command, the mouth target as a delta
+from home, clamped to `MOUTH_CLOSED..MOUTH_OPEN`. The family is read from each network's widths
+at load, so legacy and mouth networks can share slots. Mixed shapes (65/14, 61/15) are refused.
+Nobody commanding the mouth now means closed under both families. Skills and the ground pick get
+the live mouth command. `MODEL_API` 3. ONNX metadata `layout` (written by `microduck_rl` exports
+from 2026-12) must match the family: `legacy` or `mouth-v1`. With no `layout` metadata the family
+is judged by width.
+
+Implication: none for today's robot. Every Dukki policy is 61 → 14 with no `layout` metadata, so
+robotd drives the mouth from the loop exactly as before. Two things matter later:
+
+- A Dukki mouth-family policy must train its mouth command on Dukki's −8°..+21°
+  (`MOUTH_CLOSED`/`MOUTH_OPEN` in our `model.rs`), not upstream's −5°..+30°. The observation
+  clamps to our range, so a policy trained on upstream's would see a squashed command.
+- If `microduck_rl`'s `dukki-j288` branch takes upstream's export change and Dukki exports start
+  carrying `layout`, a 61 → 14 export must say `legacy` or robotd refuses it.
+
+### 3. ONNX Runtime by its versioned name
+
+`1288047`, `fc89ab7`. `robotd.service` and `mediad.service` now set
+`ORT_DYLIB_PATH=libonnxruntime.so.1` instead of letting `ort` open the bare `libonnxruntime.so`.
+`setup-board.sh` and the preinstall hook create `/usr/local/lib/libonnxruntime.so.1`.
+
+Implication: `push-daemons.sh` installs upstream's units, so the next robotd install picks this up.
+Our board runs Microsoft's 1.28.0 from `/usr/local/lib`, and Debian's 1.21 (which SIGILLs on the
+RK3576, `compute-setup.md` section 5.9) is also installed for GStreamer. Before installing, check
+on the board that `libonnxruntime.so.1` resolves to the 1.28.0 build (`ldconfig -p | grep
+onnxruntime`), and add the symlink in `/usr/local/lib` if it is missing. If it resolves to
+Debian's, the first policy load kills robotd.
+
+### 4. Following, detectors and the laser
+
+- Detectors by name (`9c78c08`): a person detector beside the duck one, each under
+  `/opt/robot/detector/<name>` with a `[<name>_detector]` section. `robotctl detector
+  check|update [name]`. `media.detect` returns labelled boxes with camera rays.
+- `[follow]` (`robotd/src/follow.rs`, off by default): lock on a duck or a person and walk to
+  20 cm or 30 cm from it, head only when not walking.
+- Duck detector v3, which outputs boxes as fractions of the input (`c8514cf`, `88f74d5`).
+- Laser dot is now a saturated core with a red halo (`504c14b`, `dee3052`). `[laser]` loses
+  `y_min`, `min_pixels`, `max_pixels`, `radius_px` and gains `core_y`, `core_min`, `core_max`,
+  `min_red`, `min_contrast`. We set none of them.
+
+Implication: following needs the camera, the NPU detectors and head FK. The camera's mount angle in
+Dukki's head is still unchecked (action 8 of the previous entry), and the detectors are not
+installed on our board. Not a priority.
+
+### 5. Skills from the seat
+
+`774808f`, `d585dd8`, `ba2248e`. A skill has an `entry_pose`, standing or seated: a standing skill
+is refused from the seat (as before), and a seated one is refused standing. Seated skills run at
+the seat's tuning. The loop publishes a `Seat` state (Up, SittingDown, Seated, Rising).
+
+Implication: Dukki's jump skill (`dukki_jump_gearplay_11000`) defaults to standing, which is right.
+
+### 6. Other
+
+- Chorale rework (`2638776`): every singer advertises, `API_VERSION` 69, BLE only. We do not run
+  `btd`.
+- `mediad` dates frames on the robot's `CLOCK_MONOTONIC` (`f98b7f8`, RTP ntp-64 extension), so
+  frames and `robot.state` can be lined up. Useful for camera-and-motion logging later.
+- `duckctl report` sends a diagnostic report to Pollen's reports Space; `duckctl record` records
+  the camera and microphone. Both are laptop tools. Do not run `report` against Dukki: it would
+  upload our robot's logs to Pollen.
+- RK809 full volume is 252, not 255 (`2d5c537`). Pollen's face board only.
+- `scripts/workout_test.py`: a joint check with the robot on its back. Raw Dynamixel on the bus
+  port, so it does not work through the bridge. The idea (sweep each joint unloaded and look for
+  stick-slip at the same angle twice) would make a useful `joint_scope` mode.
+- Updater: a daemon update waits for an OS update, a hand-reverted stuck release stays known-bad,
+  prune keeps the last good release. We do not run `updaterd`.
+
+### 7. Actions for the Unitree rework arising from this range
+
+1. Done 04/12/2026: merged (`ef2d7ce`), tested on the Mac, built for the board.
+2. Before installing robotd: check `libonnxruntime.so.1` on the board resolves to the 1.28.0
+   build (section 3), then install every daemon with `push-daemons.sh` and check that robotd
+   loads the three Dukki policies.
+3. Push `dukki` to `origin`.
+4. When a Dukki mouth-family policy is wanted, train its mouth command on −8°..+21° (section 2).
+5. Optionally, a `joint_scope` sweep mode modelled on `workout_test.py` (section 6).
 
 ---
 
