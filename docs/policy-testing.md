@@ -2,7 +2,7 @@
 
 The first runs of a trained policy on the assembled Dukki, 21 and 22/11/2026: what was tested, what was measured, and what each finding means for the robot's settings and for training. The walk policy at zero command is also what the robot stands with, so most of the tests are stands.
 
-The robot now runs the walk policy run D 15995 (run `2026-12-01_02-59-22_dukki-walk-freshD-s4`, microduck_rl `dukki-j288`; section 14.6) for walking and for standing still, with robotd's leg filter at 0.84 and head filter at 0.5, the IMU median off and kd 0.07 (section 2). The stand-up policy softer 10750 is kept for getting up after a fall only (robotd's `policy.stand_only_to_get_up`, section 13; the policy itself, section 14.8). It stands still after stopping on carpet and on a hard floor, gets itself up and hands back to the walk policy, and sits and stands on the sit-stand policy 9248 (section 9). Why the robot is more restless than the simulation, and why its falls lean backwards, are still open (section 15). Sections 3 to 12 trace how it got here, from 21/11/2026; section 13 is the shake after stopping, 26/11/2026; section 14 is left against right, stiffer joints and a policy that sees its joints' recent history, 28 to 29/11/2026, then joint friction under load, run D on the robot, and a softer get-up and sit-stand rise trained at the robot's friction, 30/11 to 02/12/2026.
+The robot now runs the walk policy run D 15995 (run `2026-12-01_02-59-22_dukki-walk-freshD-s4`, microduck_rl `dukki-j288`; section 14.6) for walking and for standing still, with robotd's leg filter at 0.84 and head filter at 0.5, the IMU median off and kd 0.07 (section 2). The stand-up policy softer 10750 is kept for getting up after a fall only (robotd's `policy.stand_only_to_get_up`, section 13; the policy itself, section 14.8). It stands still after stopping on carpet and on a hard floor, gets itself up and hands back to the walk policy, and sits and stands on the sit-stand policy still50 11749 (sections 9 and 14.10). Why the robot is more restless than the simulation, and why its falls lean backwards, are still open (section 15). Sections 3 to 12 trace how it got here, from 21/11/2026; section 13 is the shake after stopping, 26/11/2026; section 14 is left against right, stiffer joints and a policy that sees its joints' recent history, 28 to 29/11/2026, then joint friction under load, run D on the robot, a softer get-up and sit-stand rise trained at the robot's friction, 30/11 to 02/12/2026, then a sit-stand that shuffles less, a higher jump and faster walking, 02 to 04/12/2026.
 
 ## 1. Setup and tools
 
@@ -617,6 +617,71 @@ Both runs about halve the rise's peak trunk rate at the robot's friction and tak
 
 The simulated sit rate still does not tell a policy that sits on the robot from one that refuses: 9248 (8 of 8 on the robot) and soft-rise 10500 (0 of 3) both sit about three times in four here. The simulated rise rate has been closer: soft-rise 10500 reads 6.9 rad/s here and its one rise on the robot was 7.6. So a candidate's sitting has to be tried on the robot before anything else is read into its numbers. Not on the robot yet.
 
+### 14.10 The sit-stand shuffle, 02/12/2026
+
+Softcap2 10250 (section 14.9) went into the sit-stand slot on 02/12/2026. The user judged it "ok", but it started every sit and every rise with a shake and a shuffle of the feet, as 9248 did. Simulation shows the same: microduck_rl's `scripts/dukki_sitstand_onset.py` (blackbox `runs/eval-sitshuffle.sh`, outputs `runs/eval/sitshuffle/`) runs robots through stand, sit, stand, sit, stand, robot-like, and measures each transition's first second. There softcap2 10250's soles travel about 150 mm with 6 to 7 lift-offs, and the trunk twists to and fro 5 times, ending about 30° round; the same with robotd's filters off. The sit-stand task dropped the walk's foot terms, and nothing else charged stepping.
+
+Two fine-tunes of softcap2 10250, 1,500 iterations each, with microduck_rl's `DUKKI_SIT_STILL_FEET` (a cost on both soles' squared speed and one on the trunk's squared yaw rate, at all times): still50 at -50 and -1, still200 at -200 and -4. Runs `2026-12-02_07-51-25_dukki-sitstand-still50-kp1-kdr` and `2026-12-02_08-40-17_dukki-sitstand-still200-kp1-kdr`; scripts `runs/finetune-sitstand-still.sh`, `runs/sitshuffle-chain.sh`. Each joint's friction in 0.8 to 1.1, medians, first second of a sit / of a rise:
+
+| Measure | Softcap2 10250 | Still50 11749 | Still200 11749 |
+|---|---|---|---|
+| Soles' path, mm | 148 / 120 | 58 / 64 | 53 / 44 |
+| Lift-offs | 7 / 6 | 2 / 5 | 1 / 5 |
+| Peak yaw rate, rad/s | 3.1 / 3.5 | 1.8 / 1.9 | 1.25 / 1.7 |
+| Heading change | 32° / 33° | 14° / 12° | 14° / 10° |
+| Peak trunk rate rising, rad/s | 4.9 | 2.6 | 2.4 |
+| Sat / rose | 99.9% / 99.9% | 100% / 98.9% | 100% / 99.7% |
+| Every joint at 2 times: sat / rose | 89.5% / 99.9% | 87% / 97% | 65% / 81% |
+| Every joint at 3 times: rose | 33% | 5% | 2% |
+
+Both shuffle about half as much and rise about twice as gently. Still200 is smoother still, but loses margin at 2 times friction. Still50 11749 went into the sit-stand slot on 02/12/2026; the user found it better ("looks better") and it is the robot's sit-stand from then (`policies/dukki_sitstand_still50_11749.onnx`). Still200 11749 is installed beside it.
+
+### 14.11 A higher jump, 02/12/2026
+
+The user asked whether jump 11000 could go higher, perhaps from a deeper squat. Measured in simulation at the robot's friction (blackbox `runs/jump_neck_probe.py`), 11000's knees peak at about 0.88 N·m before take-off against the 1.0 clamp, hip pitch at 0.6 and the ankles at 0.2 to 0.4. The squat reward peaks at 22 mm, and 11000 squats about 28 mm. Three fine-tunes of 11000, 1,500 iterations each, on run D's friction draw: "plain" (the friction draw alone), "bonus2" (extra pay for height above 30 mm, microduck_rl's `DUKKI_JUMP_HEIGHT_BONUS=2`) and "squat40" (the squat reward's peak at 40 mm, `DUKKI_JUMP_SQUAT_M`). Runs `logs/rsl_rl/dukki_jump/2026-12-02_13-39-19_dukki-jump-plain-kp1-kdr`, `..._14-28-15_dukki-jump-bonus2-kp1-kdr`, `..._15-17-25_dukki-jump-squat40-kp1-kdr`; scripts `runs/jumphigher-chain.sh`, `runs/finetune-jump-higher.sh`, `runs/eval-jumphigher.sh`; outputs `runs/eval/jumphigher/`; videos `runs/videos/jumphigher/`.
+
+At the robot's friction the centre of mass rose 33 mm (median) for 11000, 36 to 39 for plain, 46 to 47 for bonus2 and 31 to 33 for squat40, which squatted 33 to 36 mm and got no higher. All three press the knees to the 1.0 N·m clamp before take-off, so the jump is torque-bound and a deeper squat costs height. Bonus2 12499 jumped once 99.6% of the time (also at 2 times friction; 78.5% at 3 times, 11000 73%), but its head twisted more in the air (23° median, 35° at 90%, against 15° and 22°), its left ankle pushed 0.84 N·m against 0.27 on the right, and in the videos it sometimes kicked one leg out sideways. Plain 12000 rose 38 mm with a steadier head (error 11°) and less heading change (6° against 14.5°).
+
+On the robot, 02/12/2026 evening: bonus2 12499 was "too unbalanced, doesn't seem much higher than the last one", and plain 12000 "no good either". The jump stays on 11000. Bonus2's 47 mm in simulation did not show on the robot. Both are kept in `policies/` and on the robot.
+
+### 14.12 Faster walking, 02 to 04/12/2026
+
+The user asked about walking faster. Run D 15995 trained to 0.5 m/s, and in simulation at the robot's friction it reaches 0.33, 0.48, 0.55 and 0.61 m/s for 0.3, 0.5, 0.6 and 0.8 commands (blackbox `runs/eval-fast-speed.sh`, outputs `runs/eval/fast/`). Its joints stay well inside the servo's range (joint speed at most 12.4 rad/s at the 95th percentile, against the 18.6 the servo has been identified to) and are almost never at a torque limit, so the policy, not the servos, set its top speed. robotd capped the pad's forward command at 0.5 m/s (`vx_max`).
+
+Three fine-tunes in a row, each on run D's stage 4 recipe:
+
+| Run | From | Change | Iterations |
+|---|---|---|---|
+| fastD, `2026-12-02_17-00-03_dukki-walk-fastD` | 15995 | forward commands to 0.8 m/s | 2,000 |
+| fastE, `2026-12-02_18-35-59_dukki-walk-fastE` | fastD 17000 | forward commands to 1.0, and a fifth of them drawn at 0.5 to 1.0 with turns to 0.3 rad/s (microduck_rl's `DUKKI_FAST_WALK=0.2,0.5,1.0,0.3`) | 3,000 |
+| fastF, `2026-12-03_08-14-26_dukki-walk-fastF` | fastE 19000 | the soles' friction drawn from 0.3 to 1.3 in place of 0.7 to 1.3 (`DUKKI_FOOT_MU`) | 2,000 |
+
+Scripts `runs/fast-chain.sh`, `runs/fast2-chain.sh`, `runs/slip-chain.sh` (training with `runs/train-walk-fresh.sh`), progress in `runs/fast/progress.txt`. Each checkpoint was judged in simulation at the robot's friction (each joint 0.8 to 1.1 times) on speed, kicks (`runs/eval-friction-run.sh`, 864 robots), terrain and soft terrain (600 each), turning, small commands and every joint at 0.75 to 3 times. The chosen checkpoints:
+
+| Measure | 15995 | FastD 17000 | FastE 19000 | FastF 20999 |
+|---|---|---|---|---|
+| Speed at 0.5 / 0.8 / 1.0 commands, m/s | 0.48 / 0.61 / 0.65 | 0.52 / 0.71 / 0.85 | 0.52 / 0.75 / 0.87 | 0.57 / 0.84 / 1.00 |
+| Speed at 0.8 / 1.0, every joint at 1.5 to 2 times | 0.59 / – | – | 0.69 / 0.77 | 0.79 / 0.90 |
+| Step length at 1.0, cm | – | – | 14.1 | 15.7 |
+| Knee speed at 1.0, 95th percentile, rad/s | – | – | 13.9 | 15.6 |
+| Falls to a kick, of 864 | 34 | 37 | 34 | 29 |
+| Falls on terrain / soft terrain, of 600 | 18 / 125 | 13 / 108 | 6 / 120 | 8 / 126 |
+| Turning on the spot at 0.6 rad/s, left / right | – | – | 0.45 / -0.47 | 0.47 / -0.40 |
+| Turning on the spot at 1.0, every joint at 2 times | – | 0.48 / -0.59 | 0.59 / -0.47 | 0.44 / -0.33 |
+| Trunk roll rate RMS walking forwards, rad/s | – | – | 0.7 to 0.9 | 0.9 to 1.4 |
+
+The policies got faster by taking longer steps more than quicker ones. Other checkpoints of fastE (18500, 19500) fell twice as often to kicks; 19999 was faster (0.92 m/s at 1.0) but turned less on the spot. Videos of 15995 against fastD 17000 at 0.5 to 0.8 m/s are in blackbox `runs/videos/fastwalk/`.
+
+FastE 19000 went into the walk slot on 02/12/2026 evening, with `vx_max` raised to 1.0 (the user asked for 1.0). It walked fast, but sometimes fell forwards, only at full stick. Was it slipping feet, or legs that could not keep up? microduck_rl's `scripts/dukki_fall_probe.py` (blackbox `runs/fall-probe.sh`, outputs `runs/eval/fall/`) runs robots through ramps, sudden starts, sudden stops and slow-downs at 0.6 to 1.0 m/s, and for each fall reports its direction and, over the half second before it, the soles' slip, the time at a torque limit and the joint speeds. For 19000, of 720 robots:
+
+- At the soles' training friction (0.7 to 1.3) none fell, also with the supply at 21, 19, 15 and 13 V. A slower, weaker servo only spends more time at its limit.
+- With the soles at a fixed friction: 0.5, no falls; 0.45, 2; 0.4, 4; 0.35, 30 (21 of them at the 1.0 command, 5 at 0.8, 1 at 0.6); 0.3, 111 (93 forwards). The soles slip at speed first, then the legs flail at about 30 rad/s at their limit.
+- At 0.3 to 0.5 m/s, 19000 and 15995 hold to 0.35 (2 falls of 480 at 0.3).
+
+That fits the robot: no falls under the old 0.5 cap, forward falls at full stick. The soles are polyurethane (section 12); the floor's friction is not known. FastF trained with slippery soles in the draw. Falls of 720 at sole friction 0.7 to 1.3 / 0.4 / 0.35 / 0.3: fastE 19000 0 / 4 / 30 / 111, fastF 20999 0 / 0 / 0 / 2. It lost no speed (table above). It sways more from side to side at speed, its knees spend 1% of the time past 18.6 rad/s (19000: 0.1%), and it turns less at 2 times friction, which the robot's joints do not reach (section 14.5).
+
+FastF 20999 went into the walk slot on 04/12/2026. The user found it "possibly better than the last fast walk, a little indeterminate". Fast walking is not a practical need, so the same day the robot went back to run D 15995 and `vx_max` 0.5. FastD 17000, fastE 19000 and 19999 and fastF 20999 are in `policies/`; fastE 19000 and 19999 and fastF 20999 are also installed on the robot. To use one, point `walk` at it and set `vx_max` to 1.0 (`scripts/policy/robotd.toml`).
+
 ## 15. Open items
 
 - Find the give that lets the trunk move ahead of the joints (section 5.8): with the servos holding home, push the trunk gently and log the gyro, rotor positions and output encoders together. Then set the backlash model's play from it.
@@ -626,7 +691,9 @@ The simulated sit rate still does not tell a policy that sits on the robot from 
 - Which of rotor position and output encoder is right after use (section 5.3): hard stops at power-up and after a session.
 - The IMU against the legs, about 5° (section 5.2): the mount or the jig.
 - robotd's odometry for Dukki's legs, and its pick-up detection model, missing from the install (`pickup_detector.onnx`).
-- A softer rise for sit-stand (sections 9 and 14.9): 9248 rises reliably but at 5 to 8 rad/s. Softcap2 10250 halves it in simulation; its sitting and its rise are still to be tried on the robot.
+- The sit-stand's rise and shuffle (sections 9, 14.9 and 14.10): still50 11749 rises at about 2.6 rad/s in simulation and shuffles half as much as softcap2 10250; on the robot from 02/12/2026, judged by eye only. A recording of its sits and rises against 9248's would put numbers on it.
+- The jump (section 14.11): the fine-tunes on run D's friction draw, plain and with a height bonus, were worse on the robot than 11000. Why the simulation's extra height did not show is open.
+- Fast walking (section 14.12): fastF 20999 walks at 1.0 m/s and keeps its feet on slippery soles in simulation; the robot's floor friction was never measured. Not a practical need for now.
 - Stand-up on carpet (section 11.4): training on softer ground with torsional friction at the soles, then a soft-ground row in the robot-like evaluation.
 - `limp_fall` during a get-up (section 11.4): a short hold-off after the stand policy starts from lying down, and whether its 26° trigger cuts recoverable leans short (a run or two with it off, hands ready).
 - Face up at home pose reads about 13° more upright on the robot than in simulation (section 11.2): something on its back or head.

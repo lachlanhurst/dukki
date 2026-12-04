@@ -10,15 +10,14 @@ To install one, copy it to `/opt/robot/policies/dukki/` on the robot and point a
 |---|---|---|---|
 | `dukki_walk_freshD_15995.onnx` | `walk`, also standing still | `velocity/2026-12-01_02-59-22_dukki-walk-freshD-s4` | Run D: from scratch, mirror loss, joint friction drawn around the robot's own (0.4 to 2 times, one or two sticky joints); on the robot from 01/12/2026; legs filter 0.84 (policy-fresh-run-plan.md section 10) |
 | `dukki_standup_softer_10750.onnx` | `stand`, getting up only | `microduck_stand/2026-12-01_20-34-20_dukki-standup-softer-kp1-kdr` | gentle 10250 fine-tuned with the trunk-rate penalty from 4 rad/s and joint friction drawn around the robot's own: a softer, slower get-up; on the robot from 01/12/2026 (policy-testing.md section 14.8) |
-| `dukki_sitstand_gearplay_9248.onnx` | `sitstand` | `microduck_sitstand/2026-11-22_18-31-58_dukki-sitstand-gearplay-kp1-kdr` | section 9 |
+| `dukki_sitstand_still50_11749.onnx` | `sitstand` | `microduck_sitstand/2026-12-02_07-51-25_dukki-sitstand-still50-kp1-kdr` | softcap2 10250 fine-tuned with costs on the soles' speed and the trunk's yaw rate: shuffles about half as much at the start of a sit or rise, rises at about 2.6 rad/s; on the robot from 02/12/2026 (policy-testing.md section 14.10) |
 | `dukki_jump_gearplay_11000.onnx` | skill `jump`, on X | `dukki_jump/2026-11-25_17-18-43_dukki-jump-gearplay-kp1-kdr` | the jump on the gear-play recipe |
 
 ## Candidates, not yet on the robot
 
 | File | Run (`logs/rsl_rl/...`) | Notes |
 |---|---|---|
-| `dukki_sitstand_softcap2_10250.onnx` | `microduck_sitstand/2026-12-01_23-51-15_dukki-sitstand-softcap2-kp1-kdr` | 9248 fine-tuned for a softer rise: trunk-rate penalty while rising from 2 rad/s, joint friction drawn around the robot's own. Halves the rise's peak trunk rate in simulation; its sitting must be tried on the robot first (policy-testing.md section 14.9) |
-| `dukki_sitstand_softer_10747.onnx` | `microduck_sitstand/2026-12-01_22-55-51_dukki-sitstand-softer-kp1-kdr` | The same with the penalty from 4 rad/s; the alternative to softcap2 10250 (section 14.9) |
+| `dukki_sitstand_still200_11749.onnx` | `microduck_sitstand/2026-12-02_08-40-17_dukki-sitstand-still200-kp1-kdr` | The same as still50 with costs four times larger: smoother still, less margin at 2 times friction (rose 81% against 97%); installed on the robot, not tried (section 14.10) |
 
 ## Earlier, kept for comparison
 
@@ -42,5 +41,14 @@ To install one, copy it to `/opt/robot/policies/dukki/` on the robot and point a
 | `dukki_standup_nobc_9250.onnx` | `microduck_stand/2026-11-23_16-32-59_dukki-standup-nobc-kp1-kdr` | Whole-body contact, no expert; the stand slot 23 to 25/11 (section 11.4) |
 | `dukki_standup_soft_10250.onnx` | `microduck_stand/2026-11-25_15-25-38_dukki-standup-soft-kp1-kdr` | 9250 fine-tuned on soft ground, before gentle |
 | `dukki_standup_gentle_10250.onnx` | `microduck_stand/2026-11-25_16-21-13_dukki-standup-gentle-kp1-kdr` | 9250 fine-tuned on soft ground with a gentler get-up; the stand slot 25/11 to 01/12 (policy-testing.md section 13) |
+| `dukki_sitstand_gearplay_9248.onnx` | `microduck_sitstand/2026-11-22_18-31-58_dukki-sitstand-gearplay-kp1-kdr` | The sit-stand slot 22/11 to 02/12 (section 9) |
+| `dukki_sitstand_softcap2_10250.onnx` | `microduck_sitstand/2026-12-01_23-51-15_dukki-sitstand-softcap2-kp1-kdr` | 9248 fine-tuned for a softer rise (trunk-rate penalty from 2 rad/s, joint friction drawn around the robot's own); on the robot 02/12, "ok" but shuffled its feet (sections 14.9 and 14.10) |
+| `dukki_sitstand_softer_10747.onnx` | `microduck_sitstand/2026-12-01_22-55-51_dukki-sitstand-softer-kp1-kdr` | The same with the penalty from 4 rad/s; never on the robot (section 14.9) |
+| `dukki_jump_bonus2_12499.onnx` | `dukki_jump/2026-12-02_14-28-15_dukki-jump-bonus2-kp1-kdr` | 11000 fine-tuned on run D's friction draw with extra pay for height: 47 mm in simulation against 33; on the robot 02/12, "too unbalanced" and not much higher (section 14.11) |
+| `dukki_jump_plain_12000.onnx` | `dukki_jump/2026-12-02_13-39-19_dukki-jump-plain-kp1-kdr` | 11000 on run D's friction draw only: 38 mm, steadier head; on the robot 02/12, "no good either" (section 14.11) |
+| `dukki_walk_fastD_17000.onnx` | `velocity/2026-12-02_17-00-03_dukki-walk-fastD` | 15995 fine-tuned with forward commands to 0.8 m/s: 0.71 m/s at 0.8 in simulation; never on the robot (section 14.12) |
+| `dukki_walk_fastE_19000.onnx` | `velocity/2026-12-02_18-35-59_dukki-walk-fastE` | fastD 17000 fine-tuned with a fifth of commands at 0.5 to 1.0 m/s: 0.87 m/s at 1.0; the walk slot 02 to 04/12 with vx_max 1.0, sometimes fell forwards at full stick (section 14.12) |
+| `dukki_walk_fastE_19999.onnx` | `velocity/2026-12-02_18-35-59_dukki-walk-fastE` | The last of the same run: 0.92 m/s at 1.0, turns less on the spot; never tried (section 14.12) |
+| `dukki_walk_fastF_20999.onnx` | `velocity/2026-12-03_08-14-26_dukki-walk-fastF` | fastE 19000 fine-tuned with the soles' friction drawn from 0.3: 1.0 m/s at 1.0 and no slip falls to 0.35 in simulation; the walk slot 04/12 with vx_max 1.0, "possibly better" than 19000; needs vx_max 1.0 (section 14.12) |
 | `dukki_sitstand_stops_7749.onnx` | `microduck_sitstand/2026-11-21_19-12-02_dukki-sitstand-stops-kp1-kd0p05` | Sat well, fell backwards rising (section 9) |
 | `dukki_sitstand_softrise_10500.onnx` | `microduck_sitstand/2026-11-22_21-41-36_dukki-sitstand-softrise-kp1-kdr` | A try at a softer rise from the seat |

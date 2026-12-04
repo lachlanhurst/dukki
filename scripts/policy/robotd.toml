@@ -39,6 +39,10 @@ mouth_alpha = 0.2
 # turns on the spot from 0.6 rad/s and walks backwards from 0.10 m/s, and took pushes at least as well as
 # mpush2. It also does the standing still (stand_only_to_get_up below). mpush2 12750
 # (dukki_walk_mpush2_12750.onnx, still installed) before it.
+# Tried 02 to 04/12/2026 with vx_max 1.0: fastE 19000 and fastF 20999, 15995 fine-tuned for speed to 1.0 m/s
+# (docs/policy-testing.md section 14.12). They walked fast; 19000 sometimes fell forwards at full stick, 20999
+# perhaps less. Speed is not a practical need, so back on 15995 and vx_max 0.5 from 04/12/2026. Both are still
+# installed; to use one, swap the walk line and set vx_max to 1.0 (robotd.toml.fastF20999-before-15995).
 walk = "/opt/robot/policies/dukki/dukki_walk_freshD_15995.onnx"
 # Stand-up softer 10750 (run 2026-12-01_20-34-20_dukki-standup-softer-kp1-kdr): gentle 10250 fine-tuned with
 # the penalty on fast trunk motion starting at 4 rad/s (gentle's started at 6) and joint friction drawn around
@@ -58,7 +62,20 @@ standing_gain_ratio = 1.0
 # (dukki_sitstand_stops_7749.onnx, still installed) sat well but fell over backwards every time it rose.
 # The walk policy takes over 1.5 s into the rise (robotd's default of 1.0 s is for Pollen's quicker one;
 # needs microduck dukki da3e241a or later).
-sitstand = "/opt/robot/policies/dukki/dukki_sitstand_gearplay_9248.onnx"
+# softcap2 10250 (run 2026-12-01_23-51-15_dukki-sitstand-softcap2-kp1-kdr), 9248 fine-tuned for a softer
+# rise with joint friction drawn around the robot's own (dukki docs/policy-testing.md section 14.9). On the
+# robot 02/12/2026: "ok", but it starts each sit and each rise with a shake and a shuffle of the feet.
+# The robot's sit-stand from 02/12/2026 evening (the user tried it: better; the default now): still50 11749
+# (run 2026-12-02_07-51-25_dukki-sitstand-still50-kp1-kdr),
+# softcap2 10250 fine-tuned with costs on the soles' speed and the trunk's yaw rate (DUKKI_SIT_STILL_FEET
+# -50,-1). In simulation the first second of a sit / rise: foot path 148/120 -> 58/64 mm, lift-offs 7/6 ->
+# 2/5, heading change 32/33 -> 14/12 deg; rise peak trunk rate 4.9 -> 2.6 rad/s. still200 11749 (-200,-4)
+# is installed too: smoother still, but less margin at 2x friction (rose 81% against 97%). To go back:
+# restore robotd.toml.softcap2-before-still50, or swap the lines below.
+sitstand = "/opt/robot/policies/dukki/dukki_sitstand_still50_11749.onnx"
+# sitstand = "/opt/robot/policies/dukki/dukki_sitstand_still200_11749.onnx"
+# sitstand = "/opt/robot/policies/dukki/dukki_sitstand_softcap2_10250.onnx"
+# sitstand = "/opt/robot/policies/dukki/dukki_sitstand_gearplay_9248.onnx"
 sitstand_rise_s = 1.5
 ground_pick = "none"
 kick_left = "none"
@@ -122,7 +139,7 @@ y = -0.5
 z = 0.5
 
 # What full stick deflection asks for while walking (padd), inside the range the walk policy trained on
-# (vx and vy +-0.4 / +-0.3, yaw +-1.0), but vx_max, at 0.5, is past it. Turning on the spot does nothing below about 0.7 rad/s, so the
+# (vx and vy +-0.4 / +-0.3, yaw +-1.0), but vx_max, at 0.5, is past it (15995 trained forward to 0.5 m/s; 1.0 for the fast walks, 02 to 04/12/2026). Turning on the spot does nothing below about 0.7 rad/s, so the
 # right stick's first 70% is dead standing still; walking, it turns through the whole range.
 [pad_drive]
 vx_max = 0.5
@@ -132,13 +149,23 @@ vy_min = -0.2
 vyaw_max = 1.0
 vyaw_min = -1.0
 
-# The jump (microduck_rl run *_dukki-jump-gearplay-kp1-kdr, model_11000, 25/11/2026) as a one-shot on X.
-# Trained with the jump request in the twist vx slot: 1 for a 1 s window, then 0 while it lands and
-# stands (episodes of 5 s). So: 1 s of [1, 0, 0], then 2 s of zero command on the same network before
-# handing back. The fall reflex is off while a skill runs, these 3 s included.
+# The jump as a one-shot on X. Trained with the jump request in the twist vx slot: 1 for a 1 s window,
+# then 0 while it lands and stands (episodes of 5 s). So: 1 s of [1, 0, 0], then 2 s of zero command on
+# the same network before handing back. The fall reflex is off while a skill runs, these 3 s included.
+# Tried 02/12/2026 evening: bonus2 12499 (run 2026-12-02_14-28-15_dukki-jump-bonus2-kp1-kdr), 11000
+# fine-tuned on run D's friction draw and paid extra for height above 30 mm. In simulation at the robot's
+# friction the centre of mass rises 47 mm against 33, 99.6% single clean jumps; the knees reach the 1.0 N.m
+# clamp before take-off, the head twists more in the air, and the left ankle pushes harder than the right.
+# plain 12000 (lower friction only, 38 mm, steadier head) is installed as the conservative choice. Before:
+# 11000 (run *_dukki-jump-gearplay-kp1-kdr, 25/11/2026). To go back: restore robotd.toml.11000-before-bonus2,
+# or swap the path lines below.
 [[policy.skill]]
 name = "jump"
+# On the robot 02/12/2026 evening: bonus2 12499 too unbalanced and not much higher than 11000; plain 12000
+# no good either. Back on 11000.
 path = "/opt/robot/policies/dukki/dukki_jump_gearplay_11000.onnx"
+# path = "/opt/robot/policies/dukki/dukki_jump_plain_12000.onnx"
+# path = "/opt/robot/policies/dukki/dukki_jump_bonus2_12499.onnx"
 duration = 1.0
 command = [1.0, 0.0, 0.0]
 unwind = [0.0, 0.0, 0.0]
