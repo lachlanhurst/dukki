@@ -9,6 +9,7 @@
 #   ROBOTD_FAKE=1 scripts/compute/push-daemons.sh robotd   robotd with no servo bus (--fake)
 #   scripts/compute/push-daemons.sh mediad           camera daemon; run setup-media.sh first
 #   scripts/compute/push-daemons.sh sounds           voice generator; renders the voice bank
+#   scripts/compute/push-daemons.sh mapd             onboard map; maps only with [map] enabled
 #   DRY_RUN=1 scripts/compute/push-daemons.sh        build and stage only
 #
 # Environment:
@@ -55,7 +56,7 @@ package_of() {
     sounds)   echo sounds ;;
     tofd)     echo tof ;;
     expressd) echo express ;;
-    robotd|padd|mediad) echo "$1" ;;
+    robotd|padd|mediad|mapd) echo "$1" ;;
     *) die "unknown daemon ${1}" ;;
   esac
 }
