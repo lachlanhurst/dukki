@@ -46,7 +46,10 @@ Checks: `scripts/policy/robotd.toml` loads as the user layer over the merged
 Tests after the merge (macOS, `cargo test --workspace --exclude nfc --exclude configd`): 2153
 passed, 1 failed, the known `expressd.conf` packaging test. The ONNX Runtime tests are ignored on
 the Mac, as before. `robotd`, `robotctl`, `tofd`, `mediad`, `expressd`, `sounds` and `padd` build
-for the board. Not yet installed on the robot (section 3 first).
+for the board. Installed on the robot 04/12/2026, every daemon, after the check in section 3:
+robotd 0.23.2 starts on the bridge and loads all four Dukki policies as `obs[1,61] ->
+actions[1,14]`, layout `legacy`, through the 1.28.0 runtime. The previous install is kept on the
+board as `/opt/robot/daemon/hand.pre-0.23.2`.
 
 ### 2. Policies that drive the mouth
 
@@ -124,9 +127,9 @@ Implication: Dukki's jump skill (`dukki_jump_gearplay_11000`) defaults to standi
 ### 7. Actions for the Unitree rework arising from this range
 
 1. Done 04/12/2026: merged (`ef2d7ce`), tested on the Mac, built for the board.
-2. Before installing robotd: check `libonnxruntime.so.1` on the board resolves to the 1.28.0
-   build (section 3), then install every daemon with `push-daemons.sh` and check that robotd
-   loads the three Dukki policies.
+2. Done 04/12/2026: on the board `libonnxruntime.so.1` is the 1.28.0 build in `/usr/local/lib`
+   (Debian's is `libonnxruntime.so.1.21` by soname, so it never answers to `.so.1`). Every daemon
+   installed with `push-daemons.sh`; robotd loads the four Dukki policies. Still to do: walk it.
 3. Push `dukki` to `origin`.
 4. When a Dukki mouth-family policy is wanted, train its mouth command on −8°..+21° (section 2).
 5. Optionally, a `joint_scope` sweep mode modelled on `workout_test.py` (section 6).
