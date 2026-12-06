@@ -3,8 +3,9 @@
 Work of 05 and 06/12/2026. Sections 1 to 11 were done offline on 05/12 from one recorded pad
 session, the mapper's simulator and the physics simulation; sections 12 to 15 are the walk policy
 trained not to hop, that policy and the changed mapper on the robot on 06/12, and what the robot
-showed; sections 16 to 18 are what followed the same afternoon: a head sweep at each stop, the
-sensor's own quality figures, and a wrong relocalisation. The code is in `../microduck` (branch `dukki`) and microduck_rl (`dukki-j288`); the data is
+showed; sections 16 to 19 are what followed the same afternoon and evening: a head sweep at each
+stop, the sensor's own quality figures, a wrong relocalisation, and what was done about how a
+lost robot finds itself. The code is in `../microduck` (branch `dukki`) and microduck_rl (`dukki-j288`); the data is
 in `~/not_work/microduck/data/mapping-20261205/` and `mapping-20261206/`.
 
 ## 1. Summary
@@ -38,7 +39,7 @@ in `~/not_work/microduck/data/mapping-20261205/` and `mapping-20261206/`.
 - Raising the head does not help much, in simulation or in the recording. A wider look does, and
   using the frames taken while moving is worth as much as a deliberate head sweep.
 
-**Since then (sections 12 to 18):**
+**Since then (sections 12 to 19):**
 
 - The hop can be trained out of the walk. nohopF 18493, run D fine-tuned with a cost on the time
   with no sole down, reads within 2 % in simulation with run D's push recovery, and on the robot
@@ -55,7 +56,10 @@ in `~/not_work/microduck/data/mapping-20261205/` and `mapping-20261206/`.
   spanned a median 140° (100° before), mapd believed 30 of the 35 stops made at a new place (6 of
   15 at 12:46), was never lost and closed its first loop on this robot.
 - A lost robot left standing more than 10 s joined the map on one view, in the wrong place
-  (section 18). The robot's mapd now wants the confirming stop to be somewhere else.
+  (section 18). The mapper now wants the confirming stop to be somewhere else, and can hold a
+  whole-map join on probation and undo it (section 19). Measured on the day's recordings, wrong
+  first joins go from 4 of 36 to none. On the robot from 20:07: the first drive after a restart
+  joined the map at the second place it stopped and two later stops bore the join out.
 - tofd now also reports the sensor's own sigma and signal for each range (section 17). Sigma is an
   honest noise figure, but gating the mapper on it showed no gain in two sessions and it does not
   extend the range, so the gates stay off.
@@ -305,11 +309,13 @@ The plan as written on 05/12, with what became of each step:
   is the better rule and is not written.
 - The yaw limit: 5° refused corrections of 6 to 7° from stops with good scores (section 15), but
   8° gains nothing in the replays (section 16). Left at 5°.
-- Finding itself in a large map (section 18): in the 78-stop map of 06/12 a single view fitted
-  several places and a restarted robot stayed lost. Why is not known. Until it is, loosening the
-  lost robot's threshold (`wide_min_hit_frac` 0.55, section 16) is not to be tried on the robot.
-- After a relocalisation the mapper has no second thoughts: three stops refused at 16 to 32 cm
-  straight after the wrong one did not make it doubt the join (section 18).
+- Finding itself (section 19): one view is wrong about a quarter of the time where the map has no
+  stop near it, so it is no longer trusted alone. What is left in simulation is the mirror image
+  of a nearly symmetric room, a half turn out, which geometry cannot tell apart; a camera
+  fingerprint of the place, as upstream's design suggests, could. Loosening the lost robot's
+  threshold (`wide_min_hit_frac` 0.55, section 16) stays untried.
+- Probation (section 19) has borne out one right join on the robot; it has not yet had a wrong one
+  to undo there. A join on probation is not marked in the saved map: a restart keeps it.
 - The sensor's sigma (section 17): not used. Weighting a match by it, or ground truth to judge a
   gate against, would reopen it.
 - The head sweep (section 16): one session on the hard floor. Carpet, where standing still has
@@ -793,3 +799,107 @@ and 9 to 11°, and the stops after those matched the wrongly placed ones.
   search alternated between two places 3.4 m apart. So single views are ambiguous in this map,
   and a robot restarted in it stays lost rather than wrong. Why they are ambiguous is open: the
   map's size, the wider scans, or the map itself.
+
+## 19. How a lost robot finds itself: more than one view, and a second look (06/12/2026, evening)
+
+Two things were open after section 18: why one view of the map fits several places, and that the
+mapper never doubts a join once made.
+
+**A bench with a reference.** `maploc/examples/reloc_bench.rs` runs the mapper over a whole
+recorded session and keeps its map and where it was at every instant. Then it splits the session's
+stops in two, alternately. One half stays in the map; a mapper that has just been switched on,
+lost, with that half-map, is fed the session from each stop of the other half onwards, with the
+depth frames of the map's own stops left out. So it never sees a view the map was built from, and
+the map covers the place from standpoints a stride or two away. Where it says it is, against
+where the reference had it, is the score (wrong: more than 0.35 m or 20° out). The four nohopF
+sessions of the day give 36 trials of eight stops (`analysis/reloc/policies.sh`). With every stop
+left in the map, 126 of 128 trials join in the right place, which checks the bench.
+
+The reference is the mapper's own tracking, not truth. Two joins it called wrong were each
+followed by ten stops believed with 70 to 88 % of the scan on walls: there the reference was out,
+not the join. Read the "wrong" columns as an upper bound.
+
+**Why one view fits several places.** One stop's own best place in the map, where the search
+offered one:
+
+| | Right | Wrong |
+|---|---|---|
+| The map had a stop within 0.6 m and 60° of it | 34 | 1 |
+| It did not | 33 | 13 |
+
+Where the map has seen the place from nearby, one view is right 97 % of the time. Where it has
+only seen it from further off, the search still offers a place that passes every gate, and 28 % of
+those are wrong. In the simulated rooms (`dukki_bench --kidnap reboot`, new) every wrong join is
+179 to 180° out: the far corner of a room that is nearly its own mirror image.
+
+**What the mapper does now** (`../microduck` `dukki`, all off by default):
+
+| Setting | What |
+|---|---|
+| `reloc_apart_m`, `reloc_apart_rad` | The stop that confirms a candidate must be this far from it or turned this far (section 18) |
+| `reloc_confirm_stops` | How many such stops must agree before a whole-map join; 2 as shipped |
+| `reloc_probation_stops` | After a whole-map join, this many later stops must be believed against the map as it was before the join, or the join is undone |
+| `reloc_probation_strikes` (2), `reloc_probation_patience` (6) | Undone after this many stops the old map wants more than 0.25 m or 8° away, or this many stops with nothing to bear the join out |
+
+- An undone join takes the island's stops back out of the map, leaves the robot lost, and is not
+  offered again while that island lasts. Being picked up during probation undoes it too.
+- On probation, tracking matches only against the map as it was: the island's own stops sit where
+  the join put them and would agree with it, right or wrong (as stops 87 to 90 did in section 18).
+- On probation a believed match may move the stop up to 0.25 m and 8°. Without that a right join a
+  few degrees out is refused at every stop after it: one trial had four in a row wanting 6° with
+  nine tenths of the scan on walls, against the 5° limit.
+
+**What probation has to go on.** Stops after a join, matched against the map as it was:
+
+| | Stops | Believed | A refused one wants (median) |
+|---|---|---|---|
+| The join was right | 203 | 71 % | 0.10 m, 6° |
+| The join was wrong | 41 | 15 % | 0.41 m, 12° |
+
+A wrong join is seldom contradicted outright, because it mostly sits where the map knows little
+(a quarter of the scan, median). What marks it is that nothing bears it out, hence the patience.
+
+**The policies** (36 trials; time is tracking after a join):
+
+| Policy | First join right | Wrong | Never | Stops to join, median by session | Time in the wrong place | Joins undone |
+|---|---|---|---|---|---|---|
+| As shipped | 32 | 4 | 0 | 2 to 3 | 14.7 % | |
+| Stops apart | 36 | 0 | 0 | 3 to 8 | 0.0 % | |
+| Stops apart, three must agree | 33 | 0 | 3 | 4 to 10 | 0.0 % | |
+| Stops apart, probation | 36 | 0 | 0 | 3 to 8 | 0.6 % | 2 of 38, both right |
+| As shipped, probation | 32 | 4 | 0 | 2 to 3 | 12.5 % | 2 of the 4 wrong, no right ones |
+
+- Stops apart is what removes the wrong joins. It costs about a stop.
+- A third agreeing stop doubles the wait and three trials never joined in eight stops; nothing in
+  these 36 trials shows it buying anything over two. In the simulated mirror rooms it does not
+  help either. Left at two.
+- Probation undoes about one right join in twenty (it is then found again) and catches the wrong
+  joins the map does not itself go on to bear out. In simulation it undid 0 to 2 joins in 48.
+- The real wrong join of section 18, replayed: with stops apart there is no join in 68 stops,
+  with or without probation.
+
+**For the robot:** `MAPD_SET` gains `reloc_probation_stops=2` beside the stops-apart settings.
+Simulator tests cover the third stop, a join borne out, a join undone and not taken again, and a
+carry during probation (`maploc/tests/sim.rs`).
+
+**On the robot (20:07).** mapd installed with these settings and restarted on the 26-stop map of
+17:37, so the robot was lost as at boot. One pad drive of 160 s on the hard floor
+(`mapsession-probation-20261206-200732`, with the map as it was before):
+
+| Time | Stop | mapd |
+|---|---|---|
+| 20:08:27 | 27 | A short stop where the robot stood up: 40° seen of the 60° a search needs |
+| 20:08:45 | 28 | Whole-map search, one candidate: a later stop must agree |
+| 20:08:48 | 29 | The same candidate, from the same place (the long stop's second keyframe): refused as confirmation, a stop somewhere else must agree |
+| 20:09:02 | 30 | A stop somewhere else agrees: joined, on probation |
+| 20:09:11 | 31 | Believed against the old map: hit share 0.68, moved 0.11 m and 3° |
+| 20:09:20 | 32 | Believed, hit share 0.76: the join is borne out |
+| 20:09:30 to 20:10:08 | 33 to 36 | All believed, hit share 0.79 to 0.97, corrections under 5 cm; one loop closed with 1.6 cm left over |
+
+- Stop 29 is the case of section 18, live: this time it confirmed nothing.
+- From the first candidate to the join took 17 s, and the join was borne out 18 s later.
+- That the join was right is the mapper's own word (six stops in a row believed against the map
+  from before the restart, and a loop closed); the driver, watching, judged it to work well. There
+  is no ground truth.
+- A search of the whole map took 1.8 to 2.6 s on the board; a tracked stop 40 to 150 ms.
+- Nothing was undone in this drive. The undo has run only in simulation and in replays.

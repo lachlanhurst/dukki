@@ -42,7 +42,7 @@ DRY_RUN="${DRY_RUN:-0}"
 ROBOTD_FAKE="${ROBOTD_FAKE:-0}"
 CAMERA_ROTATE="${CAMERA_ROTATE:-0}"
 TOF_QUALITY="${TOF_QUALITY:-1}"
-MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0}"
+MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0 reloc_probation_stops=2}"
 TARGET=aarch64-unknown-linux-gnu
 DAEMONS=("$@")
 (( ${#DAEMONS[@]} )) || DAEMONS=(robotctl tofd)
@@ -135,8 +135,9 @@ fi
 # mapd with Dukki's mapper settings (docs/mapping-study.md sections 8, 11, 13 and 16): depth frames
 # from arriving at and leaving a stop join its keyframe, returns kept to 3 m, the limit on a match's
 # correction grows with the distance walked since the last one believed, a tracked match needs
-# 30 % of its scan on mapped walls, not half, and a lost robot's place must be confirmed by a stop
-# 0.3 m away or turned 1 rad, not by the same stop's second keyframe. They need microduck dukki's
+# 30 % of its scan on mapped walls, not half, a lost robot's place must be confirmed by a stop
+# 0.3 m away or turned 1 rad, not by the same stop's second keyframe, and a join made on a search of
+# the whole map is on probation until two later stops bear it out (section 19). They need microduck dukki's
 # mapd with --set (the changed mapper); upstream's mapd refuses the argument and would not start.
 if [[ -n "$MAPD_SET" && " ${DAEMONS[*]} " == *" mapd "* ]]; then
   grep -q 'long = "set"' "${MICRODUCK_DIR}/mapd/src/main.rs" \
