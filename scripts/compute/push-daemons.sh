@@ -10,12 +10,15 @@
 #   scripts/compute/push-daemons.sh mediad           camera daemon; run setup-media.sh first
 #   scripts/compute/push-daemons.sh sounds           voice generator; renders the voice bank
 #   scripts/compute/push-daemons.sh mapd             onboard map; maps only with [map] enabled
+#   MAPD_SET= scripts/compute/push-daemons.sh mapd   the same with upstream's mapper settings
 #   DRY_RUN=1 scripts/compute/push-daemons.sh        build and stage only
 #
 # Environment:
 #   MICRODUCK_DIR  firmware checkout (default: ../microduck beside this repo)
 #   BOARD          ssh target for the install, needs root (default: root@microduck.local)
 #   OPERATOR       login added to the `robot` group on the board (default: duck)
+#   MAPD_SET       mapper settings mapd starts with, as space-separated key=value (mapd --set).
+#                  Default: the set docs/mapping-study.md arrived at. Empty: none, upstream's mapper.
 #   CAMERA_ROTATE  mediad --rotate: how far the camera is mounted from upright, clockwise, 0, 90,
 #                  180 or 270 (default: 0). Upstream's default is 90 for Pollen's head; the monitor
 #                  and the web console both turn the picture back by this, so it must match the
@@ -35,6 +38,7 @@ OPERATOR="${OPERATOR:-duck}"
 DRY_RUN="${DRY_RUN:-0}"
 ROBOTD_FAKE="${ROBOTD_FAKE:-0}"
 CAMERA_ROTATE="${CAMERA_ROTATE:-0}"
+MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2}"
 TARGET=aarch64-unknown-linux-gnu
 DAEMONS=("$@")
 (( ${#DAEMONS[@]} )) || DAEMONS=(robotctl tofd)
@@ -114,6 +118,23 @@ if [[ " ${DAEMONS[*]} " == *" mediad "* ]]; then
 [Service]
 ExecStart=
 ExecStart=/opt/robot/daemon/current/bin/mediad --camera-device /dev/camera-main --full-frame --no-auto-exposure --rotate ${CAMERA_ROTATE}
+EOF
+fi
+# mapd with Dukki's mapper settings (docs/mapping-study.md sections 8, 11 and 13): depth frames from
+# arriving at and leaving a stop join its keyframe, returns kept to 3 m, and the limit on a match's
+# correction grows with the distance walked since the last one believed. They need microduck dukki's
+# mapd with --set (the changed mapper); upstream's mapd refuses the argument and would not start.
+if [[ -n "$MAPD_SET" && " ${DAEMONS[*]} " == *" mapd "* ]]; then
+  grep -q 'long = "set"' "${MICRODUCK_DIR}/mapd/src/main.rs" \
+    || die "this mapd has no --set; push with MAPD_SET= for upstream's mapper"
+  sets=""; for kv in $MAPD_SET; do sets+=" --set ${kv}"; done
+  mkdir -p "${STAGE}/systemd/mapd.service.d"
+  cat > "${STAGE}/systemd/mapd.service.d/dukki.conf" <<EOF
+# Installed by push-daemons.sh (MAPD_SET). Delete this file, systemctl daemon-reload and restart
+# mapd for upstream's mapper settings; see the dukki repository's docs/mapping-study.md.
+[Service]
+ExecStart=
+ExecStart=/opt/robot/daemon/current/bin/mapd${sets}
 EOF
 fi
 # Every unit runs with SupplementaryGroups=robot, and upstream creates that group in updaterd's
