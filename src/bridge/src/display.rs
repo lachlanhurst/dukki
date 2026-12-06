@@ -8,7 +8,7 @@
 //! a whole line in one go held the core for about 1 ms), and sending a 128-byte
 //! page. Only lines whose text changed are redrawn, and only their pages sent.
 //!
-//! When the pack runs low (battery.rs) the status gives way to a full-screen
+//! When the pack runs low (battery.rs, kept by power.rs) the status gives way to a full-screen
 //! warning, a battery outline over "LOW BATTERY", flashing between dark and
 //! light every 0.5 s. The image is drawn once at startup into its own buffer and
 //! sent by DMA when the warning starts; the flashing is the controller's invert
@@ -40,7 +40,6 @@ use embedded_graphics::text::{Baseline, Text};
 use ssd1306::prelude::*;
 use ssd1306::Ssd1306Async;
 
-use crate::battery::{self, LowBattery};
 use crate::button::{self, Button};
 use crate::link::{Head, HeadStatus};
 use crate::segment::{self, SegmentStats};
@@ -74,9 +73,6 @@ pub struct DisplayStats {
     pub flush_us: u32,
     /// Longest single character draw, µs.
     pub char_max_us: u32,
-    /// The averaged pack voltage the low-battery decision is made on, and the decision.
-    pub battery_v: Option<f32>,
-    pub battery_low: bool,
 }
 
 /// One I2C write per command batch or 128-byte page. display-interface-i2c, the
@@ -186,7 +182,6 @@ pub async fn run(i2c: I2c<'_, Async, Master>, src: Sources<'_>, stats: &Cell<Dis
         // startup, and its size is what limits the stack (main.rs).
         let warning = cortex_m::singleton!(: Canvas = Canvas { buf: [0; 1024] }).unwrap();
         draw_warning(warning).await;
-        let mut low = LowBattery::default();
         loop {
             // init clears the buffer and marks all of it changed, so the flush blanks the panel.
             if display.init().await.is_err() || display.flush().await.is_err() {
@@ -200,13 +195,9 @@ pub async fn run(i2c: I2c<'_, Async, Master>, src: Sources<'_>, stats: &Cell<Dis
             let mut inverted = false;
             loop {
                 let now = Instant::now();
-                let low_battery = low.update(battery::pack_volts(src.power, now), now);
+                // The battery's average and warning are kept by the power task (battery.rs).
                 // The button's countdown and request take the screen over the battery warning.
-                let warn = low_battery && !src.button_active(now);
-                let mut s = stats.get();
-                s.battery_v = low.average();
-                s.battery_low = low_battery;
-                stats.set(s);
+                let warn = src.power.get().battery.warning() && !src.button_active(now);
 
                 let result = if warn {
                     flash_warning(&mut display, warning, &mut warning_shown, &mut inverted).await
@@ -398,7 +389,7 @@ async fn status_lines(src: &Sources<'_>) -> [TextLine; ROWS] {
     let mut lines = [TextLine::EMPTY; ROWS];
     let now = Instant::now();
     let b = src.button.get();
-    if let power::State::Released { since } = src.power.get().state {
+    if let power::State::Released { since, .. } = src.power.get().state {
         // The hold is released. On the pack the bridge goes off with it, unless the button
         // is still holding the switch on.
         if now - since < power::STILL_RUNNING {

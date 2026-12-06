@@ -11,9 +11,11 @@
 //! them at once rather than on their next 2 ms tick. A `StateRequest`, about
 //! once a second, is answered at once from what the segments and the IMU
 //! already hold. A `HostStatus` once a
-//! second says what the compute module is doing, for the display, and
-//! acknowledges a shutdown request from the button (button.rs), which the
-//! replies carry as a flag until then. Reception is a circular
+//! second says what the compute module is doing, for the display and the power
+//! hold (power.rs), and acknowledges a shutdown request from the button
+//! (button.rs) or the low-battery shutdown (power.rs), which the replies carry
+//! as a flag until then. State replies carry the pack voltage from PA0
+//! (battery.rs). Reception is a circular
 //! DMA buffer, which keeps receiving through the polled servo loop's
 //! interrupts-off windows: an interrupt-driven receiver would lose bytes there.
 
@@ -25,8 +27,10 @@ use embassy_stm32::usart::{RingBufferedUartRx, UartTx};
 use embassy_futures::select::{select, Either};
 use embassy_time::{Duration, Instant};
 
+use crate::battery;
 use crate::button::Button;
 use crate::imu;
+use crate::power::Power;
 use crate::segment::{self, CommandArrived, RoundDone, SegmentStats};
 
 /// 168 MHz / 2 Mbps is an integer USART divider (84). 4 Mbps (42) is the planned
@@ -148,6 +152,7 @@ pub async fn run(
     stats: &Cell<LinkStats>,
     head: &Cell<HeadStatus>,
     button: &Cell<Button>,
+    power: &Cell<Power>,
 ) {
     let mut decoder = FrameDecoder::new();
     let mut chunk = [0u8; 256];
@@ -166,7 +171,7 @@ pub async fn run(
                     pending = None;
                     sample_seq = sample_seq.wrapping_add(1);
                     let mut sample = build_sample(sample_seq, req, &host.get(), segs, &imu_shared.get());
-                    if button.get().request_pending(Instant::now()) {
+                    if shutdown_requested(button, power) {
                         sample.flags |= proto::state_flags::SHUTDOWN_REQUESTED;
                     }
                     if let Ok(len) = sample.encode(&mut out) {
@@ -238,9 +243,13 @@ pub async fn run(
                         state_seq = state_seq.wrapping_add(1);
                         let errors = (decoder.errors + ls.uart_errors + ls.bad_messages) as u16;
                         let mut state = build_state(state_seq, req, &host.get(), segs, &imu_shared.get(), errors);
-                        if button.get().request_pending(Instant::now()) {
+                        if shutdown_requested(button, power) {
                             state.flags |= proto::state_flags::SHUTDOWN_REQUESTED;
                         }
+                        // 0 while the power is off or the rail is still settling, which the
+                        // protocol reads as not measured.
+                        state.pack_mv = battery::pack_volts(&power.get(), Instant::now())
+                            .map_or(0, |v| (v * 1000.0).clamp(0.0, u16::MAX as f32) as u16);
                         if let Ok(len) = state.encode(&mut out) {
                             let _ = tx.write(&out[..len]).await;
                             ls.tx_bytes += len as u32;
@@ -268,6 +277,11 @@ pub async fn run(
         ls.frame_errors = decoder.errors;
         stats.set(ls);
     }
+}
+
+/// The head is to be asked to shut down: the button's request, or the low battery's.
+fn shutdown_requested(button: &Cell<Button>, power: &Cell<Power>) -> bool {
+    button.get().request_pending(Instant::now()) || power.get().requesting
 }
 
 fn build_state(

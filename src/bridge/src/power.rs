@@ -2,18 +2,31 @@
 //! 6.5). A press of the button turns the soft start on for about a second; PC4
 //! (PWR_HOLD) keeps it on after that, and releasing PC4 turns everything off,
 //! the bridge included when it runs from the pack. PA0 reads the switched rail
-//! through its 100 k / 10 k divider, which says whether the robot is powered.
+//! through its 100 k / 10 k divider, which says whether the robot is powered,
+//! and gives the pack voltage the low-battery decisions are made on (battery.rs).
 //!
 //! The rules (bridge-pcb.md 6.5):
 //! - At boot the hold goes on if the button is pressed or the rail is live (C15
 //!   kept the switch on through a reset), so USB alone does not power the robot.
 //! - The press that turned the power on does not count towards a shutdown; only
 //!   a fresh press can start the 3 s hold (button.rs).
+//! - A shutdown is committed by any of three causes: the button's 3 s hold; the
+//!   head reporting that it is shutting down on its own (`robot.shutdown`,
+//!   robotd's empty-pack shutdown); or the pack's 10 s average under
+//!   `battery::LOW_V`, which asks the head to shut down the way the button does
+//!   (link.rs sets the request flag while `Power::requesting`).
 //! - After a committed shutdown the hold is released once the head reports off,
-//!   and the button does nothing more. If the bridge is still running a few
-//!   seconds later it is on USB, or the switch is bridged always on (JP2), or
-//!   this is the breadboard, where PC4 goes nowhere: the display then says to
-//!   release the button or unplug the pack.
+//!   and the button does nothing more. A head that has never spoken is not
+//!   waited for; a head that does not acknowledge the button's or the battery's
+//!   request is given `button::REQUEST_LAPSE`, and then the power goes anyway.
+//!   A head that reported shutting down on its own and then runs again (its
+//!   power-off failed and robotd restarted) takes the robot back: the hold stays.
+//! - Whatever the head is doing, the pack's average under `battery::FLOOR_V` for
+//!   `battery::FLOOR_DELAY` releases the hold at once.
+//! - If the bridge is still running a few seconds after the release it is on
+//!   USB, or the switch is bridged always on (JP2), or this is the breadboard,
+//!   where PC4 goes nowhere: the display then says to release the button or
+//!   unplug the pack.
 //! - On USB, with the rail seen dead, a fresh press turns the power on again.
 //!
 //! The task also pets the independent watchdog, so a hung bridge resets and lets
@@ -27,6 +40,7 @@ use embassy_stm32::peripherals::{ADC1, IWDG};
 use embassy_stm32::wdg::IndependentWatchdog;
 use embassy_time::{Duration, Instant, Ticker};
 
+use crate::battery::{self, LowBattery};
 use crate::button::{self, Button};
 use crate::link::{self, Head, HeadStatus, HostCommand};
 
@@ -56,6 +70,30 @@ impl Rail<'_> {
     }
 }
 
+/// What committed a shutdown.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Cause {
+    /// The button's 3 s hold.
+    Button,
+    /// The head reported shutting down on its own.
+    Head,
+    /// The pack's average under `battery::LOW_V`.
+    LowBattery,
+    /// The pack's average under `battery::FLOOR_V`: the hold went without waiting for the head.
+    Floor,
+}
+
+impl Cause {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Cause::Button => "button",
+            Cause::Head => "head",
+            Cause::LowBattery => "low battery",
+            Cause::Floor => "battery floor",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Default, PartialEq)]
 pub enum State {
     /// The hold is off: USB only, nothing pressed.
@@ -64,10 +102,10 @@ pub enum State {
     /// The hold is on.
     On,
     /// A shutdown is committed and the hold stays on until the head is off.
-    ShuttingDown { since: Instant },
+    ShuttingDown { since: Instant, cause: Cause },
     /// The hold is released after a shutdown. The bridge is still running only on
     /// USB, with the switch bridged always on, or on the breadboard.
-    Released { since: Instant },
+    Released { since: Instant, cause: Cause },
 }
 
 #[derive(Clone, Copy, Default)]
@@ -80,6 +118,11 @@ pub struct Power {
     /// What the boot decision saw: the button down, and the rail.
     pub boot_button: bool,
     pub boot_rail_v: f32,
+    /// The pack's average and the decisions on it (battery.rs).
+    pub battery: LowBattery,
+    /// The battery's shutdown request is waiting on the head: link.rs sets the request
+    /// flag in its replies, as for the button's.
+    pub requesting: bool,
 }
 
 /// Decides the hold at boot, before anything else is set up: on if the button is
@@ -96,6 +139,8 @@ pub fn at_boot(hold: &mut Output<'_>, button_down: bool, rail: &mut Rail<'_>) ->
         live_since: (rail_v > RAIL_LIVE_V).then(Instant::now),
         boot_button: button_down,
         boot_rail_v: rail_v,
+        battery: LowBattery::default(),
+        requesting: false,
     }
 }
 
@@ -119,6 +164,8 @@ pub async fn run(
         p.rail_v = rail.volts();
         let live = p.rail_v > RAIL_LIVE_V;
         p.live_since = if live { p.live_since.or(Some(now)) } else { None };
+        p.battery.update(battery::pack_volts(&p, now), now);
+        let head_now = link::head(&host.get(), &head.get(), now.as_micros());
         let mut b = button.get();
         let fresh_press = b.held_since.is_some() && !b.ignored;
         p.state = match p.state {
@@ -129,29 +176,38 @@ pub async fn run(
                 hold.set_high();
                 State::On
             }
+            State::On | State::ShuttingDown { .. } if p.battery.floor_due(now) => {
+                // The pack is past empty: no more waiting for the head.
+                release(&mut hold, &mut b, now, Cause::Floor)
+            }
             State::On if b.fired => {
                 // The hold completed: button.rs has made the request.
-                State::ShuttingDown { since: b.requested_at.unwrap_or(now) }
+                State::ShuttingDown { since: b.requested_at.unwrap_or(now), cause: Cause::Button }
             }
-            State::ShuttingDown { since } => {
-                let release = match link::head(&host.get(), &head.get(), now.as_micros()) {
-                    Head::Off => true,
-                    // The head acknowledged: wait for it to go quiet.
-                    Head::ShuttingDown => false,
-                    // No compute module has spoken since the bridge started: nothing to wait for.
-                    Head::NoLink => true,
-                    // Running or stalled without acknowledging: give it as long as the
-                    // request lasts, then cut the power anyway.
-                    Head::Running(_) | Head::Stalled => now - since >= button::REQUEST_LAPSE,
-                };
-                if release {
-                    hold.set_low();
-                    b.locked = true;
-                    State::Released { since: now }
-                } else {
-                    State::ShuttingDown { since }
+            State::On if matches!(head_now, Head::ShuttingDown | Head::Off) => {
+                // The head is shutting down by itself: turn the power off after it.
+                State::ShuttingDown { since: now, cause: Cause::Head }
+            }
+            State::On if p.battery.shutdown_due() => {
+                // The pack is empty: ask the head to shut down, as the button does.
+                State::ShuttingDown { since: now, cause: Cause::LowBattery }
+            }
+            State::ShuttingDown { since, cause } => match head_now {
+                Head::Off => release(&mut hold, &mut b, now, cause),
+                // The head acknowledged: wait for it to go quiet.
+                Head::ShuttingDown => State::ShuttingDown { since, cause },
+                // No compute module has spoken since the bridge started: nothing to wait for.
+                Head::NoLink => release(&mut hold, &mut b, now, cause),
+                // It said it was shutting down and now runs again: its power-off did not
+                // happen. The robot is its own again.
+                Head::Running(_) | Head::Stalled if cause == Cause::Head => State::On,
+                // Running or stalled without acknowledging: give it as long as the
+                // request lasts, then cut the power anyway.
+                Head::Running(_) | Head::Stalled if now - since >= button::REQUEST_LAPSE => {
+                    release(&mut hold, &mut b, now, cause)
                 }
-            }
+                Head::Running(_) | Head::Stalled => State::ShuttingDown { since, cause },
+            },
             State::Released { .. } if !live && !b.down => {
                 // Still running with the rail dead and the button up: on USB. A fresh press
                 // may turn the power on again.
@@ -160,7 +216,16 @@ pub async fn run(
             }
             state => state,
         };
+        p.requesting = matches!(p.state, State::ShuttingDown { cause: Cause::LowBattery, .. })
+            && matches!(head_now, Head::Running(_) | Head::Stalled);
         button.set(b);
         shared.set(p);
     }
+}
+
+/// Releases the hold after a shutdown; from here no press counts.
+fn release(hold: &mut Output<'_>, b: &mut Button, now: Instant, cause: Cause) -> State {
+    hold.set_low();
+    b.locked = true;
+    State::Released { since: now, cause }
 }

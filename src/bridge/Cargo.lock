@@ -342,7 +342,7 @@ dependencies = [
 
 [[package]]
 name = "duck-bridge-proto"
-version = "0.16.1"
+version = "0.23.2"
 dependencies = [
  "crc32fast",
 ]

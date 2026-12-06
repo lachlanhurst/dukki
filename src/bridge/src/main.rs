@@ -331,7 +331,7 @@ async fn main(_spawner: Spawner) {
         },
     );
 
-    let link = link::run(&mut link_tx, &mut link_rx, &host, &arrived, &round_done, &seg_shared, &imu_shared, &link_stats, &head_status, &button_state);
+    let link = link::run(&mut link_tx, &mut link_rx, &host, &arrived, &round_done, &seg_shared, &imu_shared, &link_stats, &head_status, &button_state, &power_state);
     let sources = display::Sources {
         imu: &imu_shared,
         segs: &seg_shared,
@@ -578,9 +578,22 @@ async fn report<'d>(
             );
             write_line(tx, &line).await?;
 
+            let pw = power_state.get();
             let mut line = Line::new();
-            let _ = match d.battery_v {
-                Some(v) => write!(line, "battery {:.2} V averaged  {}\r\n", v, if d.battery_low { "LOW" } else { "ok" }),
+            let _ = match pw.battery.average() {
+                Some(v) => write!(
+                    line,
+                    "battery {:.2} V averaged  {}  shutdown {}\r\n",
+                    v,
+                    if pw.battery.warning() { "LOW" } else { "ok" },
+                    if !pw.battery.armed() {
+                        "off (not a 6S pack)"
+                    } else if pw.requesting {
+                        "requested"
+                    } else {
+                        "armed"
+                    }
+                ),
                 None => write!(line, "battery: power off\r\n"),
             };
             write_line(tx, &line).await?;
@@ -605,17 +618,20 @@ async fn report<'d>(
             );
             write_line(tx, &line).await?;
 
-            let pw = power_state.get();
             let mut line = Line::new();
+            let _ = match pw.state {
+                power::State::Off => write!(line, "power: hold off"),
+                power::State::On => write!(line, "power: hold on"),
+                power::State::ShuttingDown { cause, .. } => {
+                    write!(line, "power: hold on, shutting down ({})", cause.as_str())
+                }
+                power::State::Released { cause, .. } => {
+                    write!(line, "power: hold released after shutdown ({})", cause.as_str())
+                }
+            };
             let _ = write!(
                 line,
-                "power: hold {}  rail {:.1} V  (at boot: button {}, rail {:.1} V)\r\n",
-                match pw.state {
-                    power::State::Off => "off",
-                    power::State::On => "on",
-                    power::State::ShuttingDown { .. } => "on, shutting down",
-                    power::State::Released { .. } => "released after shutdown",
-                },
+                "  rail {:.1} V  (at boot: button {}, rail {:.1} V)\r\n",
                 pw.rail_v,
                 if pw.boot_button { "down" } else { "up" },
                 pw.boot_rail_v
