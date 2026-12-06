@@ -104,6 +104,14 @@ voltage_adapt = false
 [idle]
 tilt_roll = 0.18
 glance_neck = 0.12
+# The survey, for the onboard map, from 06/12/2026: 0.8 s after it stops walking the robot sweeps its head
+# once, 0.9 rad to one side, across to the other and back over 6 s, and only then starts the glances. The
+# ToF's 45 degree wedge then covers about 150 degrees of the stop instead of what a glance or two sees
+# (docs/mapping-study.md section 16). The walk policy trained head yaw commands to 1.4 rad. Stand for
+# about 7 s to give it the whole sweep. 0 turns it off. Needs microduck dukki with [idle] survey_yaw, in
+# every daemon that reads this file (push-daemons.sh robotd robotctl tofd expressd padd mediad mapd):
+# an older one refuses the key and falls back to its defaults.
+survey_yaw = 0.9
 
 # Limp-fall on (the default): past about 26 degrees of tilt with a fall predicted, kp drops to 0.25 so a
 # robot getting away from its policy goes soft while it is caught. Training kept control to 70 degrees, so it

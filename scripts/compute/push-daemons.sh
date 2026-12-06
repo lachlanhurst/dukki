@@ -19,6 +19,9 @@
 #   OPERATOR       login added to the `robot` group on the board (default: duck)
 #   MAPD_SET       mapper settings mapd starts with, as space-separated key=value (mapd --set).
 #                  Default: the set docs/mapping-study.md arrived at. Empty: none, upstream's mapper.
+#   TOF_QUALITY    1 (default) builds tofd with its `quality` feature: the VL53L8CX also reports each
+#                  range's sigma and signal, and tof.frame carries them (docs/mapping-study.md
+#                  section 17). 0 builds it as upstream does, distance and status only.
 #   CAMERA_ROTATE  mediad --rotate: how far the camera is mounted from upright, clockwise, 0, 90,
 #                  180 or 270 (default: 0). Upstream's default is 90 for Pollen's head; the monitor
 #                  and the web console both turn the picture back by this, so it must match the
@@ -38,7 +41,8 @@ OPERATOR="${OPERATOR:-duck}"
 DRY_RUN="${DRY_RUN:-0}"
 ROBOTD_FAKE="${ROBOTD_FAKE:-0}"
 CAMERA_ROTATE="${CAMERA_ROTATE:-0}"
-MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2}"
+TOF_QUALITY="${TOF_QUALITY:-1}"
+MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0}"
 TARGET=aarch64-unknown-linux-gnu
 DAEMONS=("$@")
 (( ${#DAEMONS[@]} )) || DAEMONS=(robotctl tofd)
@@ -80,8 +84,16 @@ if [[ " ${DAEMONS[*]} " == *" mediad "* || " ${DAEMONS[*]} " == *" padd "* ]]; t
   export PKG_CONFIG_ALLOW_CROSS=1
   export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-L ${DUCK_SYSROOT}/usr/lib/aarch64-linux-gnu"
 fi
+# tofd asking the sensor for sigma and signal: Dukki's head bus carries the ToF and the BMI088 only, so
+# it has the room upstream's shared bus may not. Needs microduck dukki's tof crate with the feature.
+features=()
+if [[ "$TOF_QUALITY" == "1" && " ${DAEMONS[*]} " == *" tofd "* ]]; then
+  grep -q '^quality = ' "${MICRODUCK_DIR}/tof/Cargo.toml" \
+    || die "this tof crate has no quality feature; push with TOF_QUALITY=0"
+  features=(--features tof/quality)
+fi
 say "building ${DAEMONS[*]} in ${MICRODUCK_DIR} ($(git -C "$MICRODUCK_DIR" describe --always --dirty))"
-(cd "$MICRODUCK_DIR" && cargo zigbuild --release --target "${TARGET}.2.31" "${pkgs[@]}")
+(cd "$MICRODUCK_DIR" && cargo zigbuild --release --target "${TARGET}.2.31" "${pkgs[@]}" ${features[@]+"${features[@]}"})
 
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "${STAGE}/bin" "${STAGE}/systemd/sysusers.d"
@@ -120,9 +132,11 @@ ExecStart=
 ExecStart=/opt/robot/daemon/current/bin/mediad --camera-device /dev/camera-main --full-frame --no-auto-exposure --rotate ${CAMERA_ROTATE}
 EOF
 fi
-# mapd with Dukki's mapper settings (docs/mapping-study.md sections 8, 11 and 13): depth frames from
-# arriving at and leaving a stop join its keyframe, returns kept to 3 m, and the limit on a match's
-# correction grows with the distance walked since the last one believed. They need microduck dukki's
+# mapd with Dukki's mapper settings (docs/mapping-study.md sections 8, 11, 13 and 16): depth frames
+# from arriving at and leaving a stop join its keyframe, returns kept to 3 m, the limit on a match's
+# correction grows with the distance walked since the last one believed, a tracked match needs
+# 30 % of its scan on mapped walls, not half, and a lost robot's place must be confirmed by a stop
+# 0.3 m away or turned 1 rad, not by the same stop's second keyframe. They need microduck dukki's
 # mapd with --set (the changed mapper); upstream's mapd refuses the argument and would not start.
 if [[ -n "$MAPD_SET" && " ${DAEMONS[*]} " == *" mapd "* ]]; then
   grep -q 'long = "set"' "${MICRODUCK_DIR}/mapd/src/main.rs" \
