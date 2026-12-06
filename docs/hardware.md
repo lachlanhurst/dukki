@@ -630,7 +630,7 @@ Wiring: SDA to header pin 3, SCL to pin 5, 3.3 V from pin 1, and ground. Neither
 
 Reference and unchanged details:
 
-- Sensor: ST VL53L8CX (the daemon also accepts a VL53L5CX and probes the device ID). 8 x 8 zones, 45° x 45° field of view, 15 Hz. In the head next to the camera (`tof` site in the RL model). A stock breakout with a Qwiic or STEMMA QT connector. Not every duck has one; `tofd` tolerates its absence.
+- Sensor: ST VL53L8CX (the daemon also accepts a VL53L5CX and probes the device ID). 8 x 8 zones, 45° x 45° field of view, 15 Hz, which is the sensor's limit at that resolution. From 06/12/2026 Dukki's `tofd` also asks it for each range's sigma and signal strength (a build feature of the `dukki` branch, off upstream to spare a bus shared with the codec); the frame rate is unchanged and nothing uses them yet (`mapping-study.md` section 17). In the head next to the camera (`tof` site in the RL model). A stock breakout with a Qwiic or STEMMA QT connector. Not every duck has one; `tofd` tolerates its absence.
 - Bus on the shipped robot: hardware I2C3, shared with the audio codec, through the HAT's Qwiic J5 (JST SH 1.0 mm, 3V3) and a cable to the head. The HAT provides the only pull-ups, one 10 k pair (R12/R13). The overlay comment warns that head-cable capacitance can stretch rise times and suggests 200 kHz if 400 kHz proves flaky. With the sensor now beside the compute module that concern goes away.
 - Address: 0x29 default; 0x52 also tried because a prototype once moved it.
 - Device path: `/dev/i2c-pihat`, a udev symlink following the controller, with a numbered fallback.

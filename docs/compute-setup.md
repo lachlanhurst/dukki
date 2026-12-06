@@ -210,7 +210,11 @@ scripts/compute/push-daemons.sh                       # robotctl and tofd
 scripts/compute/push-daemons.sh robotd                # robotd on the bridge; after setup-bridge-link.sh
 scripts/compute/push-daemons.sh mediad                # camera; after setup-media.sh
 scripts/compute/push-daemons.sh expressd              # eye LED and fan; after setup-express.sh
+scripts/compute/push-daemons.sh mapd                  # onboard map, with Dukki's mapper settings (MAPD_SET)
+scripts/compute/push-daemons.sh robotd robotctl tofd expressd padd mediad mapd   # everything that reads robotd.toml
 ```
+
+A new key in `robotd.toml` needs the last line. Every daemon on it parses the whole file with the same code and refuses a key it does not know; tofd, mediad and mapd then log "unusable params file" and run on their built-in defaults, which for mapd means no map. Push the binaries first, then install the file and restart robotd. tofd is built with its `quality` feature (`TOF_QUALITY=0` for upstream's build), so its frames carry the sensor's sigma and signal (`mapping-study.md` section 17).
 
 The layout is the one upstream's `install.sh` produces: binaries under `/opt/robot/daemon/hand/bin`, `current` pointing at `hand`, units copied into `/etc/systemd/system`, and `/usr/local/bin/robotctl` linked through `current`. The upstream unit files therefore run unchanged. `install-daemons.sh` refuses to run if `current` points at a release the updater installed. It creates the `robot` group and adds `duck` to it, which is what lets `robotctl` reach the daemon sockets. Log in again after the first run.
 
@@ -228,7 +232,7 @@ The settings, on 23/11/2026:
 - `[bus] bridge_kp_per_gain = 0.005`, so the policy gain of 200 is kp 1.0 N·m/rad, what the Dukki policies trained at. robotd's default of 0.01 gives 2.0.
 - `[bus.bridge_zero]`, the joint zeros from the calibration jig, and `[bus.bridge_imu_mount]`, the trunk IMU's measured mount: the tables in `hardware/calibration/bridge_zero.toml` and `hardware/calibration/bridge_imu_mount.toml`. Without the zeros robotd logs an error at startup and reads every servo in its own frame. `hardware.md` section 12 has how they were measured.
 - `[policy]` and `[safety]` for the first policy runs (21/11/2026): only Dukki's walk policy, from `/opt/robot/policies/dukki/`, with every other slot `"none"` (their defaults are Pollen's networks); `action_scale = 1.0`, `legs_lowpass = 0.7`, `head_lowpass = 0.5`, `voltage_adapt` off, `limp_fall` on.
-- `[idle]`, the idle look-around (on since the 0.23.0 merge), with its head roll and neck lean turned down to what Dukki's policies are trained on (`tilt_roll = 0.18`, `glance_neck = 0.12`).
+- `[idle]`, the idle look-around (on since the 0.23.0 merge), with its head roll and neck lean turned down to what Dukki's policies are trained on (`tilt_roll = 0.18`, `glance_neck = 0.12`). From 06/12/2026 also `survey_yaw = 0.9`: one head sweep at each stop before the glances, for the onboard map (`mapping-study.md` section 16).
 - `[pad_drive]`, what full stick deflection asks for (22/11/2026): forward 0.3, back 0.2, sideways 0.2 m/s and turning 1.0 rad/s, inside the walk policy's trained range.
 
 The current file is `scripts/policy/robotd.toml`; `policy-testing.md` has why each setting is what it is.

@@ -3,7 +3,8 @@
 Work of 05 and 06/12/2026. Sections 1 to 11 were done offline on 05/12 from one recorded pad
 session, the mapper's simulator and the physics simulation; sections 12 to 15 are the walk policy
 trained not to hop, that policy and the changed mapper on the robot on 06/12, and what the robot
-showed. The code is in `../microduck` (branch `dukki`) and microduck_rl (`dukki-j288`); the data is
+showed; sections 16 to 18 are what followed the same afternoon: a head sweep at each stop, the
+sensor's own quality figures, and a wrong relocalisation. The code is in `../microduck` (branch `dukki`) and microduck_rl (`dukki-j288`); the data is
 in `~/not_work/microduck/data/mapping-20261205/` and `mapping-20261206/`.
 
 ## 1. Summary
@@ -37,7 +38,7 @@ in `~/not_work/microduck/data/mapping-20261205/` and `mapping-20261206/`.
 - Raising the head does not help much, in simulation or in the recording. A wider look does, and
   using the frames taken while moving is worth as much as a deliberate head sweep.
 
-**Since then (sections 12 to 15):**
+**Since then (sections 12 to 18):**
 
 - The hop can be trained out of the walk. nohopF 18493, run D fine-tuned with a cost on the time
   with no sole down, reads within 2 % in simulation with run D's push recovery, and on the robot
@@ -47,7 +48,19 @@ in `~/not_work/microduck/data/mapping-20261205/` and `mapping-20261206/`.
   from 06/12/2026. In its first session it found itself in a map saved by the old mapper and added
   a room to it in the right place.
 - What refuses stops now is mostly one rule: a match needs half of all its scan on mapped walls,
-  and a wide scan at the edge of the map cannot have that (section 15).
+  and a wide scan at the edge of the map cannot have that (section 15). The robot's mapd asks for
+  0.3 instead from 06/12/2026 16:29 (section 16).
+- robotd can sweep the head once at each stop (`[idle] survey_yaw`, section 16), on the robot at
+  ±0.9 rad from 06/12/2026 16:37. In the first session with both, from an empty map, a stop
+  spanned a median 140° (100° before), mapd believed 30 of the 35 stops made at a new place (6 of
+  15 at 12:46), was never lost and closed its first loop on this robot.
+- A lost robot left standing more than 10 s joined the map on one view, in the wrong place
+  (section 18). The robot's mapd now wants the confirming stop to be somewhere else.
+- tofd now also reports the sensor's own sigma and signal for each range (section 17). Sigma is an
+  honest noise figure, but gating the mapper on it showed no gain in two sessions and it does not
+  extend the range, so the gates stay off.
+- The robot's map was wiped on 06/12/2026 17:32 and restarted; in the first drive after, 17 of 18
+  stops at a new place were believed.
 - Still no ground truth: no taped walk with nohopF, no overhead camera.
 
 Two earlier readings of mine were wrong and are corrected here: that odometry was not part of the
@@ -288,13 +301,21 @@ The plan as written on 05/12, with what became of each step:
   `custom 0.15 0 0 8`) gives the odometry's scale; an overhead camera and a tag on the robot would
   let every number here be checked instead of inferred.
 - nohopF on the robot: pushes by hand against run D, and standing still after a stop.
-- The hit share (section 15): `min_hit_frac` 0.3 on the robot, or the share of the known points
-  in the mapper.
-- The yaw limit: 5° refused corrections of 6 to 7° from stops with good scores (section 15).
+- The hit share: 0.3 is on the robot (section 16). The share of the known points, in the mapper,
+  is the better rule and is not written.
+- The yaw limit: 5° refused corrections of 6 to 7° from stops with good scores (section 15), but
+  8° gains nothing in the replays (section 16). Left at 5°.
+- Finding itself in a large map (section 18): in the 78-stop map of 06/12 a single view fitted
+  several places and a restarted robot stayed lost. Why is not known. Until it is, loosening the
+  lost robot's threshold (`wide_min_hit_frac` 0.55, section 16) is not to be tried on the robot.
+- After a relocalisation the mapper has no second thoughts: three stops refused at 16 to 32 cm
+  straight after the wrong one did not make it doubt the join (section 18).
+- The sensor's sigma (section 17): not used. Weighting a match by it, or ground truth to judge a
+  gate against, would reopen it.
+- The head sweep (section 16): one session on the hard floor. Carpet, where standing still has
+  been a narrow window, is not tried. 16 of 40 sweeps were cut short by driving off.
 - The growing limit's rate and the bridge's stance count were not tuned beyond a first choice.
 - The trunk IMU's quaternion flicker (section 3).
-- A wider look at each stop is still worth having (section 7): the idle glances turn the head a
-  median 39°.
 
 ## 11. More simulation (05/12/2026, evening)
 
@@ -530,3 +551,245 @@ and 13 of 21 (this session); in the simulated room the share of wrong accepts do
 at 0.5, 11.4 % at 0.3; untidy room 15.3 % and 12.4 %) and acceptance rises 80 to 84 %. Not on the
 robot yet. The better rule is the share of the known points, which needs a mapper change.
 
+
+## 16. The hit share on the robot, and a head sweep at each stop (06/12/2026, afternoon)
+
+The code of sections 16 to 18 is `../microduck` `dukki` `dd30959c` (the sweep), `4bd66b18` (tofd's
+sigma and signal), `7cc48706` (the mapper's gates on them) and `b5fa25e4` (the relocalisation
+fix).
+
+**Settings, tried before the robot.** Two ways, both from the day's recordings: the replay from an
+empty map, and mapd itself on the Mac resuming the morning's map and fed the 12:46 session
+(`analysis/resume.sh`, which is `map_feed.py` and mapd with `--map`). The second is the robot's
+situation in section 15; it starts from a 31-stop copy of the morning's map where the robot had 33,
+finds itself after 7 stops instead of 8, and its counts move by about one stop between repeats.
+Stops believed:
+
+| Settings | Resumed map | Morning, empty map | 12:46 session, empty map |
+|---|---|---|---|
+| Section 9's (hit share 0.5, yaw limit 5°) | 7 of 15 | 18 of 30 | 10 of 21 |
+| Hit share 0.3 | 9 of 15 | 24 of 30 | 13 of 21 |
+| Yaw limit 8° | 7 of 15 | 18 of 30 | 10 of 21 |
+| Hit share 0.3 and yaw limit 8° | 9 of 15 | 26 of 30 | 14 of 21 |
+
+- **`min_hit_frac=0.3` is on the robot** from 06/12/2026 16:29, and in `push-daemons.sh`'s
+  `MAPD_SET`. It loosens only the match made while tracking, which the correction limit still
+  holds; the search of the whole map used while lost has its own threshold.
+- **The yaw limit stays at 5°.** Alone it gains nothing. The stops that want 10 to 12° have 13 to
+  26 % of their scan on walls: poor matches, which a wider limit would let in.
+- **The lost robot's threshold (`wide_min_hit_frac`, 0.6) is a candidate, not a change.** At 0.55
+  the resumed run finds itself after 3 stops instead of 7, at a pose the stricter run's refused
+  searches then agree with along the same track (they were refused at 55 to 58 %). One session,
+  and a wrong join spoils a map: it wants the bench's kidnap runs first.
+
+**A head sweep at each stop.** Upstream's design already has it (`mapping-design.md` section 8):
+the autonomous duck stands 4 to 6 s at each goal with the head sweeping ±0.9 rad, and a robot driven
+by hand gets only the idle glances. `../microduck` `dukki` now gives the pad-driven robot the same,
+as part of robotd's idle look-around and off by default:
+
+| Key in `[idle]` | Default | What |
+|---|---|---|
+| `survey_yaw` | 0 (off) | How far the head sweeps to each side, rad |
+| `survey_s` | 6.0 | The whole sweep: a quarter out, half across, a quarter back |
+| `survey_after_s` | 0.8 | Standing still this long before it starts (the glances wait `after_s`, 2 s) |
+
+- One sweep per stop, to a side chosen at random, the head otherwise straight and the beak shut;
+  then the glances as before. Each leg is eased, so the head turns at 1.1 rad/s at most with the
+  defaults at 0.9 rad: 4° between ToF frames, under a zone's 5.6°.
+- It sweeps again only after the robot has moved (walked, fell, was picked up, a scripted move). A
+  steered head, or looking around, does not start another. Walking off mid-sweep fades it out like
+  a glance, and the next stop starts a whole one.
+- Dukki's `robotd.toml` sets `survey_yaw = 0.9`, installed on the robot 06/12/2026 16:37 with all
+  seven daemons rebuilt (the old file is beside it as `robotd.toml.before-survey-20261206`). The
+  walk policy trained head yaw commands to 1.4 rad, so 0.9 is inside what it has seen.
+- **Every daemon that reads `robotd.toml` must be rebuilt with it** (robotd, robotctl, tofd,
+  expressd, padd, mediad, mapd). They share one parser that refuses a key it does not know, and
+  tofd, mediad and mapd then carry on with their built-in defaults, which for mapd means no map.
+
+In the simulated Dukki (`analysis/sweeps/sweep.sh`: the robot's settings with hit share 0.3,
+odometry put right, 8 seeds, 3 rooms, 40 hops; revisit error is median and 90th percentile):
+
+| Look at each stop | Accepted | Wrong accepts | Revisit, cm | Obstacle cells a stop | Span |
+|---|---|---|---|---|---|
+| Idle glances, tidy room | 88 % | 3.8 % | 5.2, 11.1 | 177 | 160° |
+| Sweep ±0.9 rad | 94 % | 3.1 % | 4.6, 10.2 | 284 | 190° |
+| Sweep ±1.4 rad | 95 % | 2.5 % | 4.5, 9.9 | 310 | 210° |
+| Idle glances, untidy room | 83 % | 4.1 % | 5.8, 13.0 | 203 | 170° |
+| Sweep ±0.9 rad | 91 % | 3.4 % | 5.0, 11.6 | 316 | 200° |
+| Sweep ±1.4 rad | 94 % | 3.0 % | 4.7, 10.0 | 346 | 220° |
+
+The simulation is kinder than the house: it accepts 88 % where the replays of the robot's own
+sessions accept 60 to 80 %, so the sweep should be worth more on the robot than these six points.
+The stops in the day's two sessions lasted a median 8 to 9 s (a quarter under 4 s): most are long
+enough for the whole sweep, which ends 6.8 s after stopping.
+
+**The first session with both (16:41, hard floor, 620 s, map started empty).** Recording
+`mapsession-nohopF-survey-20261206-164149`, with mapd's and robotd's logs and the map it ended on.
+
+- **On the robot:** 53 stops, 45 of the 51 that had something to match believed, against 6 of 16
+  at 12:46. That count flatters: a stop longer than 10 s is cut into two keyframes, and the second
+  matches the first as a matter of course. Without those, 30 of 35 stops at a new place were
+  believed (86 %), against 6 of 15 at 12:46 (40 %). Never lost after the start, and one loop
+  closed (stop 16 to stop 30, 6 cm): the first on this robot. A stop took a median 52 ms to process, 322 ms at most; robotd held 50.0 Hz
+  with none missed. No falls.
+- **The sweep ran:** 40 started, 24 finished; the other 16 were cut short by driving off. The head
+  reached 0.85 rad at 0.88 commanded.
+- **The robot stood as still.** Trunk gyro while standing, RMS in roll, pitch and yaw: 0.034,
+  0.057 and 0.051 rad/s with the head turning fast, 0.052, 0.062 and 0.071 with it held. Odometry
+  crept a median 1 mm over a stop, as at 12:46.
+- **Each stop sees more.** Keyframes made on the robot by the same mapper, stops at a new place
+  only: span a median 100° and 116 obstacle cells at 12:46 (18 stops, glances only), 140° and 163
+  now (35 stops), and 150° and 172 for the 27 of those that lasted the whole sweep.
+
+The three sessions of the day from an empty map under the same settings (`analysis/
+survey-compare.sh`). They are three different drives, and this one had longer stops, so the
+columns are not a controlled comparison; the counts include the second keyframes of long stops,
+of which the 16:41 session has most (17 of its 52 keyframes):
+
+| Mapper | 12:21, glances | 12:46, glances | 16:41, sweep |
+|---|---|---|---|
+| Installed (stock) | 7 of 33 | 4 of 26 | 20 of 59 |
+| Section 9's settings, hit share 0.5 | 18 of 30 | 10 of 21 | 38 of 52 |
+| The same, hit share 0.3 (as on the robot) | 24 of 30 | 13 of 21 | 46 of 52 |
+| The same without the moving frames | | | 38 of 58 |
+
+Of the six stops refused on the robot, three wanted 5 to 7° with 37 to 45 % of the scan on walls
+and met the yaw limit; a limit of 8° accepts two more in the replay (48 of 52), 6.5° none. One
+wanted 52 cm and 11°, one had 11 % on walls. The yaw limit stays at 5°.
+
+## 17. The sensor's own word on each range (06/12/2026, evening)
+
+Upstream's tofd asks the VL53L8CX for distance and status only; ST's driver is built with every
+other output off, to keep an 8 × 8 readout at about 250 bytes on a bus Pollen's HAT shares with a
+codec. Dukki's head bus carries the ToF and the BMI088 only. `../microduck` `dukki` now has:
+
+- **tofd**, a build feature `quality` (off by default; `push-daemons.sh` turns it on, `TOF_QUALITY=0`
+  for upstream's build): the sensor also reports each range's **sigma** (its own estimate of the
+  range's noise, mm) and **signal** (the return's strength, kcps per SPAD), and `tof.frame` carries
+  them as `sigma_mm` and `signal_kcps`. A frame without them is the frame it always was on the
+  wire, so every other daemon reads either. VL53L8CX only; the VL53L5CX build is unchanged.
+- **maploc**, three gates in `project.*`, all off at zero: `max_sigma_mm`, `max_sigma_frac` (sigma
+  as a share of the range) and `min_signal_kcps`. A doubted range is dropped whole. Frames that
+  report neither pass as before.
+
+On the robot from 06/12/2026 17:10 (tofd only; mapd is unchanged and ignores the new fields). The
+frame period is unchanged at 64 ms. Sitting, looking at the floor at 13 to 25 cm, the reported
+sigma is 1 mm against a measured frame-to-frame spread of 1.2 to 1.9 mm, and signal falls from
+7,300 to 700 kcps per SPAD across that range.
+
+**One driven session** (17:18, 11.7 min, `mapsession-nohopF-quality-20261206-171845`; scripts in
+`analysis/quality/`). It is a poor one for the purpose: the robot stood near walls for most of it,
+88 % of the valid readings are within 0.5 m and 0.2 % beyond 2 m, and it has 14 stops at a new
+place.
+
+- **Sigma does say how noisy a range is.** In 198 windows where the robot stood with its head held,
+  each zone's frame-to-frame spread against its reported sigma: rank correlation 0.71 over all
+  12,499 zone-windows, and 0.68 to 0.90 inside each range band from 0.35 to 2 m, so it says more
+  than the range alone does. In size it runs a little under the measured spread:
+
+  | Range, m | Zone-windows | Measured spread, mm | Reported sigma, mm | Signal, kcps |
+  |---|---|---|---|---|
+  | 0.35 to 0.5 | 8,094 | 2.1 | 1.0 | 670 |
+  | 0.5 to 0.75 | 1,061 | 4.3 | 3.4 | 197 |
+  | 1.0 to 1.5 | 303 | 5.2 | 4.3 | 87 |
+  | 1.5 to 2.0 | 33 | 7.7 | 7.9 | 34 |
+
+- **It picks out the readings that jump.** 2.7 % of the readings the sensor calls valid are more
+  than 15 mm or 2.5 % of range from their zone's median while nothing moves. Many are zones beside
+  a strong near surface that report a faint return at about its range: signal 70 to 150 where the
+  surface itself gives 700 to 1,500, sigma 5 to 10 mm, status 5. What a gate would drop:
+
+  | Gate | Readings dropped | Jumps dropped |
+  |---|---|---|
+  | Sigma above 0.75 % of range | 11.3 % | 94.6 % |
+  | Sigma above 1 % of range | 8.4 % | 87.6 % |
+  | Sigma above 1.5 % of range | 4.8 % | 62.6 % |
+  | Sigma above 6 mm | 6.0 % | 77.2 % |
+  | Signal below 50 kcps | 3.2 % | 38.6 % |
+  | Signal below 120 kcps | 10.4 % | 87.0 % |
+  | Status 9 dropped | 2.3 % | 15.6 % |
+
+  A gate on signal alone is no use for a map: signal falls with range (34 kcps at 1.5 to 2 m), so
+  it would take the far walls first. Sigma as a share of range is the candidate. Beyond 1 m it
+  does much less (jumps 7.7 % to 4.4 % at 1 to 2 m), on few readings.
+- **Whether the map gains is not shown.** From an empty map with the robot's settings, stops at a
+  new place believed: no gate 9 of 14, sigma above 1 % 10 of 13, 0.75 % 8 of 10, 1.5 % 7 of 12;
+  with returns kept to 4 m, 10 of 14 and 9 of 12. All within the noise of 14 stops. The gate at
+  1 % does take a quarter of the obstacle cells out of a keyframe (72 to 55, median) for 8 % of
+  the readings, which fits those readings being scattered, but there is no ground truth to say
+  the cells were false.
+- **Not on the robot.** The gates are in its mapd from 17:26 and off.
+
+**A second session, an ordinary drive** (17:37, 5.4 min, from the wiped map,
+`mapsession-nohopF-freshmap-20261206-173749`): 57 % of the valid readings beyond 0.5 m, 3.5 %
+beyond 2 m.
+
+- **On the robot** (no gate, the relocalisation fix of section 18 in): 17 of 18 stops at a new
+  place believed; keyframes at a new place span a median 150° with 166 obstacle cells. The robot
+  fell once, walking forward at 0.37 m/s with the head straight; mapd called itself lost and
+  found itself two stops later in a search nearby, confirmed by a stop 0.5 m on.
+- **Sigma by range, every valid reading:**
+
+  | Range, m | Readings | Sigma, mm (median, 90th pct) | As a share of range (median, 90th pct) | Signal, kcps |
+  |---|---|---|---|---|
+  | 0.08 to 0.5 | 120,503 | 2, 3 | 0.49 %, 0.79 % | 373 |
+  | 0.5 to 1.0 | 118,533 | 4, 10 | 0.67 %, 1.41 % | 135 |
+  | 1.0 to 1.5 | 26,291 | 6, 16 | 0.50 %, 1.33 % | 57 |
+  | 1.5 to 2.0 | 12,713 | 8, 21 | 0.47 %, 1.23 % | 33 |
+  | 2.0 to 3.0 | 9,335 | 12, 26 | 0.50 %, 1.1 % | 18 |
+  | 3.0 to 4.5 | 882 | 16, 29 | 0.50 %, 0.87 % | 11 |
+
+  Sigma grows with range and stays about half a percent of it. The far returns are few (0.3 % of
+  readings beyond 3 m), not noisy by the sensor's account, so sigma does not stand in for the 3 m
+  cut: what is missing out there is returns, and a gate cannot add those.
+- **The gate costs more on an ordinary drive.** Sigma above 1 % of range drops 15.5 % of the
+  readings inside 3 m (0.75 %: 26.6 %; 1.5 %: 6.6 %), most of them between 0.5 and 1 m, where the
+  floor is seen at a shallow angle.
+- **Stops believed, from an empty map** (`analysis/quality/gates-freshmap.txt`): no gate 15 of 17;
+  sigma above 0.75 % 17 of 17, 1 % 13 of 17, 1.5 % 13 of 17, 2 % 14 of 17; signal below 50 kcps 8
+  of 15. Not ordered by the gate, so noise. The share of a believed match's obstacle cells that
+  other stops saw as clear floor does fall, 4.0 % to between 1.3 and 2.5 % with a sigma gate (3.6 %
+  at 2 %), which fits the gate taking scattered readings out; on 17 matches it is a hint.
+
+**Where this leaves it.** Sigma is an honest measure of each range's noise and it marks most of
+the readings that jump. Two sessions show no gain in stops believed from gating on it, and it does
+not extend the range. Not useful enough to use: the gates stay off (agreed with the user,
+06/12/2026). tofd keeps reporting both values, which costs nothing
+measurable and puts them in every recording from here on. What would settle it is ground truth
+(a known wall, or the overhead camera of section 10), or using sigma to weight a match rather than
+to drop readings.
+
+Counting note for every table from here on: stops at a new place only (`analysis/ev2.py`); the
+second keyframes of long stops are left out.
+
+## 18. A wrong relocalisation, and why (06/12/2026, 17:18)
+
+The robot was restarted in a 78-stop map (the 16:41 session's and 25 stops driven after it) and
+left standing about 30 s. mapd found one candidate place for the first 10 s of that stop, the
+next 10 s "agreed", and it joined the map there: 1.3 m out in floor the map has never seen. The
+user saw it was wrong. Three stops made elsewhere straight after were refused wanting 16 to 32 cm
+and 9 to 11°, and the stops after those matched the wrongly placed ones.
+
+- **The mechanism.** A relocalisation needs a second stop to agree with the first
+  (`mapping-design.md` section 4). A stop longer than `keyframe.max_frames` (150 frames, 10 s) is
+  closed and a fresh keyframe opened on the same spot, and that keyframe counts as the second
+  stop. Its odometry pose was 1 cm from the first's. So one view confirmed itself. The simulator
+  shows the same with upstream's settings: a lost robot standing 32 s relocalises alone
+  (`maploc/tests/sim.rs`, `standing_long_in_one_place_...`). The head sweep makes it more likely
+  on Dukki, because stops are now held longer. The 12:46 relocalisation was not of this kind: its
+  two stops were 0.75 m apart.
+- **The fix**, in `../microduck` `dukki`: `reloc_apart_m` and `reloc_apart_rad` (both 0 by
+  default, which is upstream's behaviour). When set, an earlier candidate only confirms a stop
+  that is that far from it or turned that far, by odometry; a same-place candidate waits, and
+  the log says "a stop somewhere else must agree". On the robot from 17:26 at 0.3 m and 1 rad
+  (`MAPD_SET`).
+- **The map** was put back to the 79 keyframes it had before that boot
+  (`wrong-reloc/prune_map.py`; the full wrong map is kept on the robot as
+  `/root/map.json.wrong-reloc-full-172601`).
+- **What the fix does not cure.** mapd on the Mac, resuming that 79-keyframe map and fed the
+  session (`analysis/wrong-reloc.sh`): as it was, it joins twice, both times confirmed from the
+  same spot, at two other places than the robot's own run chose; with the fix it joins nowhere in
+  29 stops, because no two stops in different places agree. While the robot stood on one spot the
+  search alternated between two places 3.4 m apart. So single views are ambiguous in this map,
+  and a robot restarted in it stays lost rather than wrong. Why they are ambiguous is open: the
+  map's size, the wider scans, or the map itself.
