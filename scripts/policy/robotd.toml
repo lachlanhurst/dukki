@@ -43,7 +43,13 @@ mouth_alpha = 0.2
 # (docs/policy-testing.md section 14.12). They walked fast; 19000 sometimes fell forwards at full stick, 20999
 # perhaps less. Speed is not a practical need, so back on 15995 and vx_max 0.5 from 04/12/2026. Both are still
 # installed; to use one, swap the walk line and set vx_max to 1.0 (robotd.toml.fastF20999-before-15995).
-walk = "/opt/robot/policies/dukki/dukki_walk_freshD_15995.onnx"
+# On trial from 06/12/2026: nohopF 18493 (run 2026-12-05_18-33-21_dukki-walk-nohopF), run D 15995 fine-tuned
+# 2,500 iterations with a cost on the time with no sole on the floor (DUKKI_NO_FLIGHT -20). Run D hops from
+# foot to foot and the contact odometry loses that distance (10 to 17 % short at pad speeds); in simulation
+# nohopF reads within 2 % and falls to one kick as run D does (dukki docs/mapping-study.md section 12).
+# To go back: restore robotd.toml.15995-before-nohopF, or swap the two lines below.
+walk = "/opt/robot/policies/dukki/dukki_walk_nohopF_18493.onnx"
+# walk = "/opt/robot/policies/dukki/dukki_walk_freshD_15995.onnx"
 # Stand-up softer 10750 (run 2026-12-01_20-34-20_dukki-standup-softer-kp1-kdr): gentle 10250 fine-tuned with
 # the penalty on fast trunk motion starting at 4 rad/s (gentle's started at 6) and joint friction drawn around
 # the robot's own, for a softer, slower get-up (docs/policy-testing.md section 14.8). On the robot from
@@ -174,3 +180,9 @@ chain = false
 
 [pad]
 x = "jump"
+
+[map]
+# The onboard map (mapd, installed 04/12/2026): built from robot.state and the ToF at stops where the
+# robot looks around. On for trying mapping with the pad driving, before autod. Read at mapd start:
+# change it, then systemctl restart mapd. The map is /var/lib/mapd/map.json.
+enabled = true
