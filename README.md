@@ -36,6 +36,8 @@ This repository holds the Dukki documentation, the hardware design files (KiCad)
 
 [Policy testing](docs/policy-testing.md) records the first runs of a trained walk policy on the robot: matching robotd to training, choosing the policy, the loop's timing, the IMU median and kd, and why the robot stays more restless than the simulation.
 
+[Mapping study](docs/mapping-study.md) is why the onboard map refused most of its matches on Dukki and what fixed it: thin scans, and an odometry that read short because the walk hopped from foot to foot. It covers the walk policy trained not to hop, the mapper changes and the tools for recording, replaying and watching a map build.
+
 [Camera setup](docs/camera-setup.md) and [audio setup](docs/audio-setup.md) bring up the IMX219 camera and the MAX98357A speaker and INMP441 microphone on the CM4.
 
 [Expression outputs](docs/express-setup.md) brings up the eye LED and the head fan, and the `expressd` daemon that drives them.

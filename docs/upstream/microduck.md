@@ -909,6 +909,9 @@ Status at 22/11/2026 follows each item.
 6. Regenerate `odometry/src/anchors.rs` from the new sole mesh if foot geometry changes. Open,
    and now needed: the soles changed with the Fusion geometry (`microduck_rl`, 07/11/2026), and
    `anchors.rs` on `dukki` is still the alpha sole's sets from 13/09/2026 (`09fd7e9`).
+   Checked 05/12/2026: `odom_anchor_points.py` on Dukki's `scene.xml` gives sets within 0.9 mm of
+   the built-in `ALPHA16` (2.5 mm for `ALPHA4`), so the alpha sets stand for Dukki and need no
+   regenerating. Closed.
 7. Register any new config keys in `robotd-params` with their apply action. Done for the keys
    added so far: `bus.bridge_kp_per_gain`, `bus.bridge_zero`, `bus.bridge_imu_mount` and
    `policy.idle_head` are in `robotd-params/src/registry.rs`.
