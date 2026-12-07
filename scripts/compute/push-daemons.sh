@@ -11,6 +11,8 @@
 #   scripts/compute/push-daemons.sh sounds           voice generator; renders the voice bank
 #   scripts/compute/push-daemons.sh mapd             onboard map; maps only with [map] enabled
 #   MAPD_SET= scripts/compute/push-daemons.sh mapd   the same with upstream's mapper settings
+#   scripts/compute/push-daemons.sh autod            the duck on its own; idle until switched on
+#                                                    (robotctl autonomous on|off)
 #   DRY_RUN=1 scripts/compute/push-daemons.sh        build and stage only
 #
 # Environment:
@@ -19,6 +21,8 @@
 #   OPERATOR       login added to the `robot` group on the board (default: duck)
 #   MAPD_SET       mapper settings mapd starts with, as space-separated key=value (mapd --set).
 #                  Default: the set docs/mapping-study.md arrived at. Empty: none, upstream's mapper.
+#   AUTOD_ARGS     arguments autod starts with. Default: what Dukki leaves out of upstream's brain and
+#                  asks of it (see below). Empty: none, upstream's brain.
 #   TOF_QUALITY    1 (default) builds tofd with its `quality` feature: the VL53L8CX also reports each
 #                  range's sigma and signal, and tof.frame carries them (docs/mapping-study.md
 #                  section 17). 0 builds it as upstream does, distance and status only.
@@ -43,6 +47,7 @@ ROBOTD_FAKE="${ROBOTD_FAKE:-0}"
 CAMERA_ROTATE="${CAMERA_ROTATE:-0}"
 TOF_QUALITY="${TOF_QUALITY:-1}"
 MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0 reloc_probation_stops=2}"
+AUTOD_ARGS="${AUTOD_ARGS---no-body-pose --no-ball --no-laser --no-nap --survey-every-stop --lost-turn-rad 1.2 --turn-until-clear --plan-routes --react-m 0.35 --stop-m 0.10 --start-kick-s 0 --floor-like-mapper --hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50 --keen 0.6}"
 TARGET=aarch64-unknown-linux-gnu
 DAEMONS=("$@")
 (( ${#DAEMONS[@]} )) || DAEMONS=(robotctl tofd)
@@ -64,7 +69,7 @@ package_of() {
     sounds)   echo sounds ;;
     tofd)     echo tof ;;
     expressd) echo express ;;
-    robotd|padd|mediad|mapd) echo "$1" ;;
+    robotd|padd|mediad|mapd|autod) echo "$1" ;;
     *) die "unknown daemon ${1}" ;;
   esac
 }
@@ -150,6 +155,56 @@ if [[ -n "$MAPD_SET" && " ${DAEMONS[*]} " == *" mapd "* ]]; then
 [Service]
 ExecStart=
 ExecStart=/opt/robot/daemon/current/bin/mapd${sets}
+EOF
+fi
+# autod, the duck on its own, as Dukki runs it. It is idle until robotd's switch goes on (robotctl
+# autonomous on; [autonomous] enabled for every boot). What the arguments are for:
+#   --no-body-pose        a body pose makes robotd stand the robot on its stand network, which on Dukki
+#                         only gets it up and shook when it did the standing
+#   --no-ball --no-laser  robotd drives both with no obstacle check, and neither is set up on Dukki
+#   --survey-every-stop   autod commands the head all the time, so robotd's own sweep ([idle]
+#                         survey_yaw) never runs under it; without this only a goal reached is swept
+#   --lost-turn-rad 1.2   lost, turn at least this far between two sweeps: mapd wants the confirming
+#                         stop 1 rad from the first (reloc_apart_rad above)
+#   --turn-until-clear    stopped by an obstacle, turn until the way ahead is clear and carry the walk
+#                         on that way; as shipped a walk ends at its first wall, and in a small room
+#                         the duck barely moves (first run, 06/12/2026: 2.4 m in six minutes)
+#   --plan-routes         walk to floor the map has seen clear by a route round what it knows is in
+#                         the way; as shipped goals are straight lines 1 to 3 m long (second run,
+#                         06/12/2026: never left a 0.7 m corridor for the openings off it)
+#   --no-nap              every sit costs the map its place: mapd cannot tell a sit from a carry
+#   --react-m 0.35 --stop-m 0.10   the obstacle gate's distances from the beak, 0.45 and 0.15 as
+#                         shipped: in a corridor 0.7 m wide the shipped ones are never out of reach
+#   --start-kick-s 0      no 0.6 s of full speed at every start: Dukki's walk starts at 0.15 m/s, and
+#                         at 0.5 m/s the kick is a 30 cm lunge
+#   --floor-like-mapper   floor is what the mapper calls floor (sensor 3 degrees low, range along the
+#                         optical axis); as shipped the floor half a metre ahead reads 3 to 5 cm high
+#                         and stops the walk (third run, 07/12/2026: 11 of 22 stops, and the planner
+#                         shut in a 1 m pocket by the memory of them)
+#   --hit-statuses 5,9    an obstacle is a return of a status ST calls valid, and
+#   --hit-max-sigma-mm 5  one the sensor itself is sure of. The top rows graze the floor a metre off
+#                         and come back short and weak: 5 to 30 cm above clear floor half a metre
+#                         ahead, sigma 10 to 20 mm where a wall's is 1 or 2 (fourth run, 07/12/2026:
+#                         63 of 74 stops had no wall in the map within 45 cm; on open floor the gate
+#                         read "slow down" 87 % of the time). Needs tofd's quality feature (above)
+#   --frame-lag-ms 50     a depth frame is paired with the robot as it was 50 ms before the frame's
+#                         stamp: the stamp is the read-out, the measurement the 66 ms before it, and
+#                         a robot that nods as it steps reads the floor ahead 4 to 5 cm high at the
+#                         stamp (fourth run: floor read as an obstacle 1.4 % of returns walking, 0.1 %
+#                         with the lag; 30 to 70 ms all help, 50 is the flattest)
+#   --keen 0.6            six times in ten a walk, or the survey after it, leads straight to the next
+#                         walk; as shipped four walks in ten do, and the rest is standing and looking
+# They need microduck dukki's autod; upstream's refuses the arguments and would not start.
+if [[ -n "$AUTOD_ARGS" && " ${DAEMONS[*]} " == *" autod "* ]]; then
+  grep -q 'frame_lag_ms' "${MICRODUCK_DIR}/autod/src/main.rs" \
+    || die "this autod has no --frame-lag-ms; push with AUTOD_ARGS= for upstream's brain"
+  mkdir -p "${STAGE}/systemd/autod.service.d"
+  cat > "${STAGE}/systemd/autod.service.d/dukki.conf" <<EOF
+# Installed by push-daemons.sh (AUTOD_ARGS). Delete this file, systemctl daemon-reload and restart
+# autod for upstream's brain; see microduck's docs/design/autonomous.md section 7.
+[Service]
+ExecStart=
+ExecStart=/opt/robot/daemon/current/bin/autod ${AUTOD_ARGS}
 EOF
 fi
 # Every unit runs with SupplementaryGroups=robot, and upstream creates that group in updaterd's

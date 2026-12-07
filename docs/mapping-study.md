@@ -842,7 +842,12 @@ those are wrong. In the simulated rooms (`dukki_bench --kidnap reboot`, new) eve
 | `reloc_probation_strikes` (2), `reloc_probation_patience` (6) | Undone after this many stops the old map wants more than 0.25 m or 8° away, or this many stops with nothing to bear the join out |
 
 - An undone join takes the island's stops back out of the map, leaves the robot lost, and is not
-  offered again while that island lasts. Being picked up during probation undoes it too.
+  offered again while that island lasts.
+- A break in the odometry during probation (picked up, a fall, standing up from a sit) ends it,
+  since the stops that follow are in another frame. The join is kept if a stop has already borne
+  it out and none has told against it, and undone if nothing has yet. At first any break undid it;
+  on the robot's first run on its own (06/12/2026, 21:15) a nap eleven seconds after a right join,
+  already borne out by a stop and a closed loop, threw the join away and left the robot lost.
 - On probation, tracking matches only against the map as it was: the island's own stops sit where
   the join put them and would agree with it, right or wrong (as stops 87 to 90 did in section 18).
 - On probation a believed match may move the stop up to 0.25 m and 8°. Without that a right join a
