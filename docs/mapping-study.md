@@ -121,7 +121,8 @@ stop outside it.
 floats and the fourth is rebuilt as √(1 − x² − y² − z²) (`duck-control/src/imu.rs:160`). Where that
 is near zero it snaps between 0 and about 0.01: 0.9 to 1.5° of roll and yaw with no gyro motion.
 It was the "+0.6° drift" and the 1 mm/s creep of the `still` run, and it hit one stop of 24 in the
-pad session. Not fixed.
+pad session. Fixed in code 08/12/2026, not yet on the robot: the bridge carries the chip's
+quaternion on the gyro and sends it whole (bridge protocol 4, `hardware.md` section 6.1).
 
 ## 4. The head and the ToF
 
@@ -321,7 +322,8 @@ The plan as written on 05/12, with what became of each step:
 - The head sweep (section 16): one session on the hard floor. Carpet, where standing still has
   been a narrow window, is not tried. 16 of 40 sweeps were cut short by driving off.
 - The growing limit's rate and the bridge's stance count were not tuned beyond a first choice.
-- The trunk IMU's quaternion flicker (section 3).
+- The trunk IMU's quaternion flicker (section 3): fixed in the bridge 08/12/2026, to flash and check on
+  the robot.
 
 ## 11. More simulation (05/12/2026, evening)
 

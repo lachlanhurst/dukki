@@ -17,6 +17,7 @@
 
 mod battery;
 mod button;
+mod attitude;
 mod display;
 mod imu;
 mod j288;
@@ -550,10 +551,14 @@ async fn report<'d>(
             match s.status {
                 imu::Status::Running | imu::Status::BusError => {
                     let e = imu::euler_deg(imu::quaternion(&s.block));
+                    // The chip's own word beside ours: they agree to hundredths of a degree except
+                    // within a few degrees of a half turn from the chip's start frame.
+                    let chip = imu::chip_euler_deg(&s.sflp_raw);
                     let _ = write!(
                         line,
-                        "IMU rpy {:+7.2} {:+7.2} {:+7.2}  n {}/{}  ovr {}  int1 to {}{}\r\n",
-                        e[0], e[1], e[2], s.gyro_samples, s.rotation_samples, s.fifo_overruns, s.int1_timeouts,
+                        "IMU rpy {:+7.2} {:+7.2} {:+7.2}  chip {:+7.2} {:+7.2} {:+7.2}  n {}/{}  ovr {}  int1 to {}{}\r\n",
+                        e[0], e[1], e[2], chip[0], chip[1], chip[2],
+                        s.gyro_samples, s.rotation_samples, s.fifo_overruns, s.int1_timeouts,
                         if s.status == imu::Status::BusError { "  BUS ERROR" } else { "" }
                     );
                 }

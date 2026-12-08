@@ -48,9 +48,15 @@ def half(u: int) -> float:
 
 
 def sensor_down(block: list[int]) -> np.ndarray:
-    """World down in the IMU's frame, from the SFLP game-rotation quaternion (sensor to world)."""
-    x, y, z = (half(block[6 + 2 * i] | block[7 + 2 * i] << 8) for i in range(3))
-    w = math.sqrt(max(0.0, 1.0 - x * x - y * y - z * z))
+    """World down in the IMU's frame, from the block's quaternion (sensor to world).
+
+    Bridge protocol 4 (08/12/2026): w, x, y, z as i16 counts of 2^-14 in bytes 6 to 13. Older
+    blocks (12 bytes) carry the chip's x, y, z as half floats with w rebuilt."""
+    if len(block) >= 14:
+        w, x, y, z = (int.from_bytes(bytes(block[6 + 2 * i : 8 + 2 * i]), "little", signed=True) / 16384.0 for i in range(4))
+    else:
+        x, y, z = (half(block[6 + 2 * i] | block[7 + 2 * i] << 8) for i in range(3))
+        w = math.sqrt(max(0.0, 1.0 - x * x - y * y - z * z))
     third_row = np.array([2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)])
     return -third_row
 

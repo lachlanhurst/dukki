@@ -1,7 +1,8 @@
 //! Trunk IMU: the LSM6DSV16X through ST's `lsm6dsv16x-rs` driver, configured
 //! for the block the compute side decodes (hardware.md section 6.1): gyro at
 //! +-2000 dps and the SFLP game rotation vector, both at 120 Hz through the
-//! chip's FIFO, with INT1 on the FIFO threshold.
+//! chip's FIFO, with INT1 on the FIFO threshold. The quaternion sent on is the bridge's own
+//! ([`crate::attitude`]): the chip's, carried between its samples by the gyro at full precision.
 
 use core::cell::Cell;
 
@@ -9,9 +10,14 @@ use embassy_stm32::exti::ExtiInput;
 use embassy_stm32::mode::Async;
 use embassy_time::{with_timeout, Duration, Instant, Timer};
 use embedded_hal_async::delay::DelayNs;
+
+use crate::attitude::{self, Attitude};
 use lsm6dsv16x_rs::asynchronous as lsm6dsv16x;
 use lsm6dsv16x::prelude::*;
 use st_mems_bus::asynchronous::BusOperation;
+
+/// The gyro's sample period as configured, before the chip's own clock error.
+const NOMINAL_DT_S: f32 = 1.0 / 120.0;
 
 /// FIFO entries per INT1: at 120 Hz each for gyro, game rotation, gravity and
 /// gyro bias the FIFO fills at 480 entries/s, so 4 entries is about 8 ms.
@@ -27,9 +33,11 @@ pub struct Snapshot {
     pub who_am_i: u8,
     pub status: Status,
     /// The block the compute side decodes: gyro x, y, z as i16 raw counts at
-    /// +-2000 dps, then the game rotation x, y, z as half floats. All-zero
-    /// quaternion bytes until the first fused sample.
-    pub block: [u8; 12],
+    /// +-2000 dps, then the quaternion w, x, y, z as i16 counts of
+    /// `IMU_QUAT_LSB`. All-zero quaternion bytes until the first fused sample.
+    pub block: [u8; duck_bridge_proto::IMU_BLOCK_LEN],
+    /// The chip's last game rotation word as it came, x, y, z half floats.
+    pub sflp_raw: [u8; 6],
     pub gravity_mg: [f32; 3],
     pub gbias_mdps: [f32; 3],
     /// Bridge clock at the last FIFO drain, µs.
@@ -74,6 +82,10 @@ pub async fn run<B: BusOperation, T: DelayNs>(
         shared.set(snap);
         return;
     }
+    // The chip's clock runs off nominal by 0.13 % per count of INTERNAL_FREQ_FINE (datasheet,
+    // up to a few percent); the gyro's sample period follows it.
+    let freq_fine = sensor.odr_cal_reg_get().await.unwrap_or(0);
+    let mut att = Attitude::new(NOMINAL_DT_S / (1.0 + 0.0013 * freq_fine as f32));
     snap.status = Status::Running;
     shared.set(snap);
 
@@ -83,7 +95,7 @@ pub async fn run<B: BusOperation, T: DelayNs>(
         if with_timeout(Duration::from_millis(100), int1.wait_for_high()).await.is_err() {
             snap.int1_timeouts += 1;
         }
-        if drain_fifo(&mut sensor, &mut snap).await.is_err() {
+        if drain_fifo(&mut sensor, &mut snap, &mut att).await.is_err() {
             snap.status = Status::BusError;
         }
         snap.drained_us = Instant::now().as_micros();
@@ -128,11 +140,15 @@ async fn configure<B: BusOperation, T: DelayNs>(
     Ok(())
 }
 
-/// Reads every entry in the FIFO into the snapshot.
+/// Reads every entry in the FIFO into the snapshot, turning the attitude by each gyro sample and
+/// pulling it toward each game rotation sample, in the order the chip wrote them.
 async fn drain_fifo<B: BusOperation, T: DelayNs>(
     sensor: &mut Lsm6dsv16x<B, T, MainBank>,
     snap: &mut Snapshot,
+    att: &mut Attitude,
 ) -> Result<(), Error<B::Error>> {
+    const RAD_PER_MDPS: f32 = 1e-3 * core::f32::consts::PI / 180.0;
+    let gyro_mdps = duck_bridge_proto::IMU_GYRO_MDPS_PER_LSB as f32;
     let status = sensor.fifo_status_get().await?;
     if status.fifo_ovr == 1 {
         snap.fifo_overruns += 1;
@@ -145,10 +161,19 @@ async fn drain_fifo<B: BusOperation, T: DelayNs>(
             Tag::GyNcTag => {
                 snap.block[0..6].copy_from_slice(&d);
                 snap.gyro_samples += 1;
+                // The chip's bias estimate matches the gyro's measured offset, sign and all
+                // (hardware.md section 6.1): subtract it.
+                let rate = [0, 1, 2].map(|k| (w(2 * k) as f32 * gyro_mdps - snap.gbias_mdps[k]) * RAD_PER_MDPS);
+                att.propagate(rate);
             }
             Tag::SflpGameRotationVectorTag => {
-                // Three half floats, w implied positive: copied as is.
-                snap.block[6..12].copy_from_slice(&d);
+                // Three half floats, w implied positive.
+                snap.sflp_raw.copy_from_slice(&d);
+                let h = |i: usize| u16::from_le_bytes([d[i], d[i + 1]]);
+                att.correct([h(0), h(2), h(4)]);
+                if let Some(q) = att.quat() {
+                    snap.block[6..14].copy_from_slice(&attitude::encode(q));
+                }
                 snap.rotation_samples += 1;
             }
             Tag::SflpGravityVectorTag => {
@@ -163,17 +188,19 @@ async fn drain_fifo<B: BusOperation, T: DelayNs>(
     Ok(())
 }
 
-/// Game rotation half floats to a unit quaternion (x, y, z, w), w positive.
-pub fn quaternion(block: &[u8; 12]) -> [f32; 4] {
-    let h = |i: usize| from_half_to_single_precision(u16::from_le_bytes([block[i], block[i + 1]]));
-    let (mut x, mut y, mut z) = (h(6), h(8), h(10));
-    let mut sumsq = x * x + y * y + z * z;
-    if sumsq > 1.0 {
-        let n = libm::sqrtf(sumsq);
-        (x, y, z) = (x / n, y / n, z / n);
-        sumsq = 1.0;
+/// The block's quaternion as (x, y, z, w).
+pub fn quaternion(block: &[u8; duck_bridge_proto::IMU_BLOCK_LEN]) -> [f32; 4] {
+    let c = |i: usize| i16::from_le_bytes([block[i], block[i + 1]]) as f32 * duck_bridge_proto::IMU_QUAT_LSB as f32;
+    [c(8), c(10), c(12), c(6)]
+}
+
+/// The chip's game rotation word as roll, pitch and yaw in degrees, w rebuilt from the half floats.
+pub fn chip_euler_deg(raw: &[u8; 6]) -> [f32; 3] {
+    let h = |i: usize| u16::from_le_bytes([raw[i], raw[i + 1]]);
+    match attitude::sflp_quat([h(0), h(2), h(4)]) {
+        Some(([w, x, y, z], _)) => euler_deg([x, y, z, w]),
+        None => [f32::NAN; 3],
     }
-    [x, y, z, libm::sqrtf(1.0 - sumsq)]
 }
 
 /// Roll, pitch and yaw in degrees (ZYX), for reading the quaternion by eye.
@@ -196,6 +223,7 @@ pub fn imu_state(s: &Snapshot, now_us: u64) -> duck_bridge_proto::ImuState {
             Status::Running => imu_status::RUNNING,
         },
         block: s.block,
+        sflp_raw: s.sflp_raw,
         age_us: now_us.saturating_sub(s.drained_us).min(u32::MAX as u64) as u32,
         gravity_mg: s.gravity_mg,
         gbias_mdps: s.gbias_mdps,
