@@ -46,8 +46,8 @@ DRY_RUN="${DRY_RUN:-0}"
 ROBOTD_FAKE="${ROBOTD_FAKE:-0}"
 CAMERA_ROTATE="${CAMERA_ROTATE:-0}"
 TOF_QUALITY="${TOF_QUALITY:-1}"
-MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0 reloc_probation_stops=2}"
-AUTOD_ARGS="${AUTOD_ARGS---no-body-pose --no-ball --no-laser --no-nap --survey-every-stop --lost-turn-rad 1.2 --turn-until-clear --plan-routes --react-m 0.35 --stop-m 0.10 --start-kick-s 0 --floor-like-mapper --hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50 --keen 0.6}"
+MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0 reloc_probation_stops=2 project.drop_m=0.12 project.tall_m=0.15 walked_straight=1.1}"
+AUTOD_ARGS="${AUTOD_ARGS---no-body-pose --no-ball --no-laser --no-nap --survey-every-stop --lost-turn-rad 1.2 --turn-until-clear --plan-routes --react-m 0.35 --stop-m 0.10 --start-kick-s 0 --floor-like-mapper --hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50 --keen 0.6 --pace 0.9 --walk-turns --drop-m 0.40 --floor-offset-m 0.02 --status-socket /run/autod/status.sock}"
 TARGET=aarch64-unknown-linux-gnu
 DAEMONS=("$@")
 (( ${#DAEMONS[@]} )) || DAEMONS=(robotctl tofd)
@@ -142,8 +142,17 @@ fi
 # correction grows with the distance walked since the last one believed, a tracked match needs
 # 30 % of its scan on mapped walls, not half, a lost robot's place must be confirmed by a stop
 # 0.3 m away or turned 1 rad, not by the same stop's second keyframe, and a join made on a search of
-# the whole map is on probation until two later stops bear it out (section 19). They need microduck dukki's
-# mapd with --set (the changed mapper); upstream's mapd refuses the argument and would not start.
+# the whole map is on probation until two later stops bear it out (section 19), and a return more
+# than 12 cm under the floor proves no floor (project.drop_m: as it was, the first tread down a
+# flight of stairs is drawn as floor seen clear). project.tall_m: what stands 15 cm or more over
+# the floor is voted off the map by a stop that saw through it at that height, not by one that
+# saw the floor under it (as it was, a couch on legs is clear floor to every stop far enough back
+# to see between the legs, and routes are planned through it). walked_straight: the line between
+# two stops is drawn as floor walked on only when the walk was no more than 1.1 times the line
+# and 0.1 m (as it was, every line is, through whatever a planned route went round). Both from
+# the run of 08/12/2026, microduck docs/design/mapping-design.md section 2.2. They need microduck
+# dukki's mapd with --set (the changed mapper); upstream's mapd refuses the argument and would
+# not start.
 if [[ -n "$MAPD_SET" && " ${DAEMONS[*]} " == *" mapd "* ]]; then
   grep -q 'long = "set"' "${MICRODUCK_DIR}/mapd/src/main.rs" \
     || die "this mapd has no --set; push with MAPD_SET= for upstream's mapper"
@@ -194,10 +203,40 @@ fi
 #                         with the lag; 30 to 70 ms all help, 50 is the flattest)
 #   --keen 0.6            six times in ten a walk, or the survey after it, leads straight to the next
 #                         walk; as shipped four walks in ten do, and the rest is standing and looking
+#   --pace 0.9            on clear ground ask for at least 0.45 of the 0.5 m/s; as shipped a walk is at
+#                         60 to 100 % of the top speed, less a third as the brain's energy runs down,
+#                         and with no naps it stays down (fifth run, 07/12/2026: 0.22 m/s asked on
+#                         average). Corners and anything within 0.35 m still slow it
+#   --walk-turns          a turn of more than 40 degrees towards the next corner is walked, on a
+#                         circle of 0.17 to 0.28 m radius, where the map has seen the floor it crosses
+#                         clear for 0.3 m either side and nothing is within 0.35 m ahead; as shipped
+#                         every such turn stops the walk (fifth run: 70 of them, 87 s; 29 were in
+#                         floor open enough)
+#   --drop-m 0.40         stop where floor that should be seen within 0.6 m is missing: nothing comes
+#                         back, or it comes from more than 40 cm under the floor. As shipped the top
+#                         of a stair is clear floor. Seated 0.4 m from the top of a real flight
+#                         (07/12/2026) every row over the edge read the far side of the stairwell,
+#                         0.4 to 1 m under the floor, and the rule stops for all of it; on flat floor
+#                         it stops for nothing once in 48 minutes of the last three runs. At 0.12 it
+#                         stopped for nothing nine times in 22 minutes (returns up to 0.25 m under
+#                         the floor beside walls). A single step down is not seen. Floor missing
+#                         0.6 to 1.0 m off stops nothing but slows the walk to 0.2 m/s and bears it
+#                         towards where the floor still is (pad-walked at the stair, 07/12/2026: the
+#                         warning came 0.66 to 0.88 m before where the walk was halted, the stop
+#                         0.19 to 0.33 m; on the last flat run it slows 19 s of 492 s walking), and
+#                         a drop stops the duck within 0.25 m either side of its way, a wall 0.12
+#   --floor-offset-m 0.02 the floor reads 2 cm low within half a metre of this robot, so with the
+#                         margin on top nothing under 5 to 6 cm high was an obstacle, and it fell
+#                         twice over a lip of about 5 cm (08/12/2026). Returns within 0.35 m are
+#                         raised by this before they are judged. Over that run it would have been
+#                         stopped 1.9 s before the first fall, and it goes inside the stop distance
+#                         51 more times in 379 s of walking, 27 of them just ahead of a stop it made
+#                         anyway
+#   --status-socket       what the brain is about, for scripts/policy/map_view.py
 # They need microduck dukki's autod; upstream's refuses the arguments and would not start.
 if [[ -n "$AUTOD_ARGS" && " ${DAEMONS[*]} " == *" autod "* ]]; then
-  grep -q 'frame_lag_ms' "${MICRODUCK_DIR}/autod/src/main.rs" \
-    || die "this autod has no --frame-lag-ms; push with AUTOD_ARGS= for upstream's brain"
+  grep -q 'status_socket' "${MICRODUCK_DIR}/autod/src/main.rs" \
+    || die "this autod has no --status-socket; push with AUTOD_ARGS= for upstream's brain"
   mkdir -p "${STAGE}/systemd/autod.service.d"
   cat > "${STAGE}/systemd/autod.service.d/dukki.conf" <<EOF
 # Installed by push-daemons.sh (AUTOD_ARGS). Delete this file, systemctl daemon-reload and restart

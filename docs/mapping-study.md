@@ -910,3 +910,73 @@ carry during probation (`maploc/tests/sim.rs`).
   is no ground truth.
 - A search of the whole map took 1.8 to 2.6 s on the board; a tracked stop 40 to 150 ms.
 - Nothing was undone in this drive. The undo has run only in simulation and in replays.
+
+## 20. What every stop saw and the map did not have (08 to 09/12/2026)
+
+Twenty minutes on its own by the stairs (08/12, `stairs6-auto-20261208-223107`, `autod` walking
+planned routes) and two things the driver saw: routes kept being planned into a couch on legs,
+which the duck then stopped for; and things about 5 cm high were sometimes stopped for and
+sometimes walked into. It fell twice, at the same place, over the lip of something tall beside
+the stairs. The recording has both, and a third thing behind the first.
+
+| What | Measured on that run | Setting |
+|---|---|---|
+| The floor seen under a tall thing voted it off the map | The couch: two to five stops saw its body, twelve to twenty the floor between its legs | mapd `project.tall_m=0.15` |
+| The straight line between two stops was drawn as floor walked on | 35 of 61 walks strayed over 0.10 m from the line, up to 1.6 m; the lines wiped 108 cells of wall, none of them under the track really walked | mapd `walked_straight=1.1` |
+| The floor reads 2 cm low near the robot | Median walking, 0.15 to 0.45 m off, over four recordings (05/12 to 08/12): -1.8 to -2.6 cm. With the floor margin on top, nothing under 5 to 6 cm was an obstacle | autod `--floor-offset-m 0.02` |
+
+Of the 120 places the gate stopped the duck that night, the map had a wall within 0.25 m of 39;
+of the 1,029 grid cells two stops or more had called an obstacle, 395 were walls. How each
+setting works, and the replays behind them, are in `../microduck`:
+`docs/design/mapping-design.md` section 2.2 and `docs/design/autonomous.md` section 7. All three
+are off in upstream's defaults and on in `scripts/compute/push-daemons.sh` (`MAPD_SET`,
+`AUTOD_ARGS`).
+
+**Replayed** (`maploc --example replay` with `MAPD_SET`'s settings, with and without the two new
+ones; `--save` writes the map):
+
+| Recording | Obstacle cells two stops or more saw that are walls | Track walked near stops the planner would still walk |
+|---|---|---|
+| 08/12 `stairs6-auto` | 38 % to 57 % | 98 % to 95 % |
+| 07/12 `mapsession-auto8` | 38 % to 59 % | 96 % to 92 % |
+| 07/12 `mapsession-auto6` | 62 % to 79 % | 91 % to 92 % |
+| 09/12 `couch1-auto` (ran with them) | 45 % to 67 % | 95 % to 91 % |
+
+Tracking is no worse: about as many stops are kept and no more are lost. The floor offset,
+replayed over the 08/12 run, has the gate inside its stop distance 1.9 s before the first fall.
+The second it would not have stopped: the duck had turned on the spot beside the lip and stepped
+onto it from the side, under the sensor's view.
+
+**On the robot (09/12, 19:32).** autod and mapd installed with all three, the map wiped, ten
+minutes on its own from where it sat (`couch1-auto-20261209-193242`):
+
+| | 08/12, first ten minutes | 09/12 |
+|---|---|---|
+| Stops for something standing | 49 | 39 |
+| Stops a minute of walking asked for | 15.8 | 11.5 |
+| Stops at a place it was stopped three times or more | 77 % (whole run) | 33 % |
+| Falls | 2 in the whole 20 minutes | 0 |
+| Walked | 56 m | 61 m |
+
+- One run each, from different places: fewer stops and far fewer at the same place again is what
+  the changes were for, and no more than that is shown.
+- Two long lines and an L shape are on the new map where the same recording mapped as before
+  has open floor. Whether each is a piece of furniture has not been checked against the room.
+- Ten of the 39 stops were for something under 8 cm. About five were for one or two weak returns
+  4 to 6 cm up at 0.4 to 0.6 m, which look like the floor; two of those came in where the offset
+  fades out (0.35 to 0.45 m).
+- 22 of the 39 stops have a wall within 0.25 m on the map (17 as the mapper was).
+
+**Open.**
+
+- Low things are still not walls on the map: only the gate has the offset. The planner routes
+  over them and the gate stops the walk.
+- A thing beside the feet after a turn on the spot is under the sensor's view (the second fall).
+- The map file about doubles with the tall and open cells (1.5 to 3 MB at 64 stops). A map from
+  before has none: wipe it for the settings to count.
+- The line between stops is not drawn for walks before a restart of mapd (the way walked is not
+  saved).
+- The simulator's stops are placed too well to lose the couch, so the vote is held by unit tests
+  (`maploc/src/keyframe.rs`, `grid.rs`) and the replays above.
+- Bearing away from a stair edge at 0.8 rad/s has still not run in a walk: each of the three
+  times the duck has met the edge since, it was turning.
