@@ -54,6 +54,7 @@ All in `scripts/compute/`. They keep their downloads and builds in `RK_FLASH_DIR
 | `setup-audio.sh` | Board, as root | Installs the SAI2 overlay and `/etc/asound.conf` for the head speaker and microphone. See `audio-setup.md`. |
 | `setup-bridge-link.sh` | Board, as root | Installs the UART7 overlay (header pins 16 and 18) for the bridge link, keeps any login console off the port, and adds a boot service that moves its interrupt off CPU 0. The port appears as `/dev/ttyS7`. `--check` after a reboot. See `hardware.md` section 5.5. |
 | `setup-express.sh` | Board, as root | Installs the SPI1 overlay (MOSI on header pin 19) for the eye LED and the PWM overlay (header pin 11) for the head fan, with udev rules that give `/dev/spidev-eye` and the fan's PWM sysfs files to the `robot` group. `--check` after a reboot. See `express-setup.md`. |
+| `setup-speech.sh` | Board, as root | Installs espeak-ng and fetches the text-to-speech network (KittenTTS 0.8 nano, 58 MB, checked against its SHA-256) into `/opt/robot/speech/kitten` for `sayd`. `--check` shows what is there. See `speech-setup.md`. |
 | `push-daemons.sh` | Mac | Cross-builds Microduck daemons from `../microduck` with `cargo zigbuild`, and installs them on the board through `install-daemons.sh`. See section 5.8. |
 | `setup-media.sh` | Board, as root | GStreamer, the RK3576 builds of MPP and RGA, and udev rules for the VPU, `dma_heap` and `/dev/camera-main`. Run before pushing `mediad`. See `camera-setup.md` section 8. |
 | `install-daemons.sh` | Board, as root | Installs a staged set of binaries, units and sysusers files in upstream's `/opt/robot/daemon/current` layout. Run by `push-daemons.sh`. |
@@ -210,6 +211,7 @@ scripts/compute/push-daemons.sh                       # robotctl and tofd
 scripts/compute/push-daemons.sh robotd                # robotd on the bridge; after setup-bridge-link.sh
 scripts/compute/push-daemons.sh mediad                # camera; after setup-media.sh
 scripts/compute/push-daemons.sh expressd              # eye LED and fan; after setup-express.sh
+scripts/compute/push-daemons.sh sayd                  # speech; setup-speech.sh brings the model
 scripts/compute/push-daemons.sh mapd                  # onboard map, with Dukki's mapper settings (MAPD_SET)
 scripts/compute/push-daemons.sh robotd robotctl tofd expressd padd mediad mapd   # everything that reads robotd.toml
 ```

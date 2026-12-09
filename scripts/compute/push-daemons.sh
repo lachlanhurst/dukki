@@ -13,6 +13,8 @@
 #   MAPD_SET= scripts/compute/push-daemons.sh mapd   the same with upstream's mapper settings
 #   scripts/compute/push-daemons.sh autod            the duck on its own; idle until switched on
 #                                                    (robotctl autonomous on|off)
+#   scripts/compute/push-daemons.sh sayd             speech; run setup-speech.sh on the board for
+#                                                    the model and espeak-ng (docs/speech-setup.md)
 #   DRY_RUN=1 scripts/compute/push-daemons.sh        build and stage only
 #
 # Environment:
@@ -47,7 +49,7 @@ ROBOTD_FAKE="${ROBOTD_FAKE:-0}"
 CAMERA_ROTATE="${CAMERA_ROTATE:-0}"
 TOF_QUALITY="${TOF_QUALITY:-1}"
 MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0 reloc_probation_stops=2 project.drop_m=0.12 project.tall_m=0.15 walked_straight=1.1}"
-AUTOD_ARGS="${AUTOD_ARGS---no-body-pose --no-ball --no-laser --no-nap --survey-every-stop --lost-turn-rad 1.2 --turn-until-clear --plan-routes --react-m 0.35 --stop-m 0.10 --start-kick-s 0 --floor-like-mapper --hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50 --keen 0.6 --pace 0.9 --walk-turns --drop-m 0.40 --floor-offset-m 0.02 --status-socket /run/autod/status.sock}"
+AUTOD_ARGS="${AUTOD_ARGS---no-body-pose --no-ball --no-laser --no-nap --survey-every-stop --lost-turn-rad 1.2 --turn-until-clear --plan-routes --react-m 0.35 --stop-m 0.10 --start-kick-s 0 --floor-like-mapper --hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50 --keen 0.6 --pace 0.9 --walk-turns --drop-m 0.40 --floor-offset-m 0.02 --status-socket /run/autod/status.sock --speak}"
 TARGET=aarch64-unknown-linux-gnu
 DAEMONS=("$@")
 (( ${#DAEMONS[@]} )) || DAEMONS=(robotctl tofd)
@@ -69,6 +71,7 @@ package_of() {
     sounds)   echo sounds ;;
     tofd)     echo tof ;;
     expressd) echo express ;;
+    sayd)     echo say ;;
     robotd|padd|mediad|mapd|autod) echo "$1" ;;
     *) die "unknown daemon ${1}" ;;
   esac
@@ -110,6 +113,12 @@ for d in "${DAEMONS[@]}"; do
   cp "${src}/${d}.service" "${STAGE}/systemd/"
   cp "${src}"/sysusers.d/*.conf "${STAGE}/systemd/sysusers.d/" 2>/dev/null || true
 done
+# What Dukki says on which occasion: sayd's phrases, installed as /etc/robot/phrases.txt unless
+# the one on the board has been edited there (install-daemons.sh).
+if [[ " ${DAEMONS[*]} " == *" sayd "* ]]; then
+  mkdir -p "${STAGE}/etc"
+  cp "${MICRODUCK_DIR}/say/phrases.txt" "${STAGE}/etc/phrases.txt"
+fi
 # The emotions robot.do plays (yes, no, excited on the pad's bumpers and Triangle) ship inside a
 # release as emotions/, and robotd reads them from there once at startup.
 if [[ " ${DAEMONS[*]} " == *" robotd "* ]]; then
@@ -233,10 +242,16 @@ fi
 #                         51 more times in 379 s of walking, 27 of them just ahead of a stop it made
 #                         anyway
 #   --status-socket       what the brain is about, for scripts/policy/map_view.py
+#   --speak               where the brain has a word for what is happening (the floor ending, lost,
+#                         a hand on its head), ask sayd for one of that occasion's phrases; while
+#                         sayd talks it has the beak and the quacks wait. With no sayd running the
+#                         duck quacks as before (docs/speech-setup.md)
 # They need microduck dukki's autod; upstream's refuses the arguments and would not start.
 if [[ -n "$AUTOD_ARGS" && " ${DAEMONS[*]} " == *" autod "* ]]; then
   grep -q 'status_socket' "${MICRODUCK_DIR}/autod/src/main.rs" \
     || die "this autod has no --status-socket; push with AUTOD_ARGS= for upstream's brain"
+  [[ "$AUTOD_ARGS" != *--speak* ]] || grep -q 'say_socket' "${MICRODUCK_DIR}/autod/src/main.rs" \
+    || die "this autod has no --speak; push with AUTOD_ARGS set without it"
   mkdir -p "${STAGE}/systemd/autod.service.d"
   cat > "${STAGE}/systemd/autod.service.d/dukki.conf" <<EOF
 # Installed by push-daemons.sh (AUTOD_ARGS). Delete this file, systemctl daemon-reload and restart

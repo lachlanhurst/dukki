@@ -6,8 +6,9 @@
 #
 #   sudo bash install-daemons.sh <staged-dir> [operator]
 #
-# <staged-dir> holds bin/, and optionally systemd/*.service, systemd/sysusers.d/*.conf and
-# emotions/ (robotd's shipped emotions, staged with robotd).
+# <staged-dir> holds bin/, and optionally systemd/*.service, systemd/sysusers.d/*.conf,
+# emotions/ (robotd's shipped emotions, staged with robotd) and etc/phrases.txt (what sayd says,
+# staged with sayd).
 # [operator] is the login added to the `robot` group so robotctl reaches the sockets (default:
 # duck). Safe to re-run: binaries and units are replaced, and only services whose unit was staged
 # are restarted.
@@ -15,8 +16,9 @@
 # Layout:
 #   /opt/robot/daemon/hand/{bin,systemd,emotions}   this install ("hand": not signed, not from updaterd)
 #   /opt/robot/daemon/current -> hand      what the unit files' ExecStart paths go through
-#   /usr/local/bin/robotctl -> current/bin/robotctl
+#   /usr/local/bin/{robotctl,sayd} -> current/bin/...   the two that are typed at a shell
 #   /etc/systemd/system/<unit>             copied, as install.sh does, not symlinked
+#   /etc/robot/phrases.txt                 sayd's phrases; one edited on the board is kept
 set -euo pipefail
 
 STAGE="${1:?usage: install-daemons.sh <staged-dir> [operator]}"
@@ -52,6 +54,21 @@ if [[ -d "${STAGE}/emotions" ]]; then
   say "installed emotions/ ($(ls "${RELEASE}/emotions" | grep -c '\.json$') emotions)"
 fi
 
+# The phrases sayd says, before the units below restart it. The shipped file replaces the one in
+# /etc/robot only while that one is still a shipped file: phrases edited on the robot are the
+# robot's own, as robotd.toml is.
+if [[ -f "${STAGE}/etc/phrases.txt" ]]; then
+  install -d /etc/robot
+  if [[ ! -f /etc/robot/phrases.txt ]] \
+      || cmp -s /etc/robot/phrases.txt "${RELEASE}/phrases.txt.shipped"; then
+    install -m 0644 "${STAGE}/etc/phrases.txt" /etc/robot/phrases.txt
+    say "installed /etc/robot/phrases.txt"
+  elif ! cmp -s /etc/robot/phrases.txt "${STAGE}/etc/phrases.txt"; then
+    say "/etc/robot/phrases.txt was edited here: kept (the shipped one is ${RELEASE}/phrases.txt.shipped)"
+  fi
+  install -m 0644 "${STAGE}/etc/phrases.txt" "${RELEASE}/phrases.txt.shipped"
+fi
+
 # 3. Accounts. sysusers files first, because the units name users that must exist before start.
 shopt -s nullglob
 for f in "${STAGE}"/systemd/sysusers.d/*.conf; do
@@ -69,11 +86,14 @@ if id "$OPERATOR" >/dev/null 2>&1 && getent group robot >/dev/null; then
   fi
 fi
 
-# 4. robotctl on PATH through `current`, replacing a plain copy if one was put there by hand.
-if [[ -x "${RELEASE}/bin/robotctl" ]]; then
-  ln -sfn "${INSTALL_DIR}/current/bin/robotctl" /usr/local/bin/robotctl
-  say "/usr/local/bin/robotctl -> current/bin/robotctl"
-fi
+# 4. The tools typed at a shell on PATH through `current`, replacing a plain copy if one was put
+#    there by hand: robotctl, and sayd, which is its own client (`sayd say`, `sayd remark`).
+for tool in robotctl sayd; do
+  if [[ -x "${RELEASE}/bin/${tool}" ]]; then
+    ln -sfn "${INSTALL_DIR}/current/bin/${tool}" "/usr/local/bin/${tool}"
+    say "/usr/local/bin/${tool} -> current/bin/${tool}"
+  fi
+done
 
 # 5. Units: copy, enable, restart only what was staged.
 units=()

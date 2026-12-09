@@ -42,6 +42,8 @@ This repository holds the Dukki documentation, the hardware design files (KiCad)
 
 [Expression outputs](docs/express-setup.md) brings up the eye LED and the head fan, and the `expressd` daemon that drives them.
 
+[Speech](docs/speech-setup.md) is how Dukki talks: a small text-to-speech network run on the board by the `sayd` daemon, which moves the beak to the words, and the remarks the duck makes while on its own.
+
 [Head carrier PCB](docs/head-pcb.md) is the design note for the CM4 carrier in the head (head_ext as built), which replaces the Waveshare CM4-NANO-A and the loose head breakouts.
 
 [Bridge carrier PCB](docs/bridge-pcb.md) is the design note for the trunk board that carries the STM32 bridge and the trunk IMU, with the soft power switch, the 5 V buck and the fused servo segments.
