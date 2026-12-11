@@ -55,6 +55,8 @@ All in `scripts/compute/`. They keep their downloads and builds in `RK_FLASH_DIR
 | `setup-bridge-link.sh` | Board, as root | Installs the UART7 overlay (header pins 16 and 18) for the bridge link, keeps any login console off the port, and adds a boot service that moves its interrupt off CPU 0. The port appears as `/dev/ttyS7`. `--check` after a reboot. See `hardware.md` section 5.5. |
 | `setup-express.sh` | Board, as root | Installs the SPI1 overlay (MOSI on header pin 19) for the eye LED and the PWM overlay (header pin 11) for the head fan, with udev rules that give `/dev/spidev-eye` and the fan's PWM sysfs files to the `robot` group. `--check` after a reboot. See `express-setup.md`. |
 | `setup-speech.sh` | Board, as root | Installs espeak-ng and fetches the text-to-speech network (KittenTTS 0.8 nano, 58 MB, checked against its SHA-256) into `/opt/robot/speech/kitten` for `sayd`. `--check` shows what is there. See `speech-setup.md`. |
+| `setup-npu.sh` | Board, as root | Fetches Rockchip's NPU runtime (`librknnrt.so` 2.3.2, checked against its SHA-256) into `/usr/lib` for `mediad`'s detectors. Changes nothing under `/boot`: the RK3576's NPU node and driver are in this image already. `--check` shows the driver, the runtime and the installed models. See `vision-setup.md`. |
+| `push-detector.sh` | Mac | Installs a built things-detector model (from `scripts/detector/build-things.sh`, run on blackbox) into `/opt/robot/detector/things` and restarts `mediad`. See `vision-setup.md`. |
 | `push-daemons.sh` | Mac | Cross-builds Microduck daemons from `../microduck` with `cargo zigbuild`, and installs them on the board through `install-daemons.sh`. See section 5.8. |
 | `setup-media.sh` | Board, as root | GStreamer, the RK3576 builds of MPP and RGA, and udev rules for the VPU, `dma_heap` and `/dev/camera-main`. Run before pushing `mediad`. See `camera-setup.md` section 8. |
 | `install-daemons.sh` | Board, as root | Installs a staged set of binaries, units and sysusers files in upstream's `/opt/robot/daemon/current` layout. Run by `push-daemons.sh`. |
@@ -213,7 +215,7 @@ scripts/compute/push-daemons.sh mediad                # camera; after setup-medi
 scripts/compute/push-daemons.sh expressd              # eye LED and fan; after setup-express.sh
 scripts/compute/push-daemons.sh sayd                  # speech; setup-speech.sh brings the model
 scripts/compute/push-daemons.sh mapd                  # onboard map, with Dukki's mapper settings (MAPD_SET)
-scripts/compute/push-daemons.sh robotd robotctl tofd expressd padd mediad mapd   # everything that reads robotd.toml
+scripts/compute/push-daemons.sh robotd robotctl tofd expressd padd mediad mapd autod   # everything that reads robotd.toml
 ```
 
 A new key in `robotd.toml` needs the last line. Every daemon on it parses the whole file with the same code and refuses a key it does not know; tofd, mediad and mapd then log "unusable params file" and run on their built-in defaults, which for mapd means no map. Push the binaries first, then install the file and restart robotd. tofd is built with its `quality` feature (`TOF_QUALITY=0` for upstream's build), so its frames carry the sensor's sigma and signal (`mapping-study.md` section 17).

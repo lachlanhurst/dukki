@@ -194,3 +194,15 @@ x = "jump"
 # robot looks around. On for trying mapping with the pad driving, before autod. Read at mapd start:
 # change it, then systemctl restart mapd. The map is /var/lib/mapd/map.json.
 enabled = true
+
+# The things detector (docs/vision-setup.md): COCO yolo11n at 320 on the NPU, which mediad runs twice a
+# second on the camera (hz unset is 2), threshold the model's 0.4. Boxes show in the console's overlay and
+# go out on media.detect, each labelled with its class. Only the classes listed are read: the rest of
+# COCO's 80 (traffic lights, giraffes) can only be wrong in a house. The model is installed by
+# scripts/compute/push-detector.sh, the NPU runtime by scripts/compute/setup-npu.sh. Needs microduck
+# with [things_detector] in every daemon that reads this file (push-daemons.sh robotd robotctl tofd
+# expressd padd mediad mapd autod): an older one refuses the section and falls back to its defaults.
+# Read at mediad start: change it, then systemctl restart mediad.
+[things_detector]
+enabled = true
+classes = "person, cat, dog, potted plant, chair, couch, bed, dining table, tv, laptop, book, bottle, cup, backpack, handbag, suitcase, sports ball, teddy bear, vase, clock, bicycle, bird, umbrella"

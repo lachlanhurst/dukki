@@ -1,0 +1,5 @@
+.ultralytics/
+data/
+out/
+build.log
+*.pt
