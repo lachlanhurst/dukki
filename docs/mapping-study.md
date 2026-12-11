@@ -524,7 +524,9 @@ browser at the map's own 2.5 cm cells: the grid refreshed once a second, the rob
 trail four times a second, the stops numbered, whether it is tracking, looking around or lost.
 Drag pans, the wheel zooms, F fits, Space follows the robot. It reads `map.stream` and `map.grid`
 through an ssh forward of mapd's socket; nothing is installed on the robot. The map itself only
-changes when a stop finishes, because mapd inks one stop at a time.
+changes when a stop finishes, because mapd inks one stop at a time. From 11/12/2026 the same page
+also shows the camera with the detector's boxes on it (`vision-setup.md` section 1); `--no-camera`
+gives the map alone.
 
 `map_feed.py` plays a recording back as robotd's and tofd's sockets, so mapd and the viewer can be
 run on the Mac against any recorded session.
