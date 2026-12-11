@@ -7,6 +7,10 @@ Date: 09/12/2026. Written against vendor kernel 6.1.115-vendor-rk35xx, ONNX Runt
 - Making sentences did not cost the control loop a tick: `robotctl health` counted 0 missed over a seven-minute benchmark that included four threads on the big cores (section 5).
 - The beak following the words, and `autod` asking for remarks, were checked on the Mac against `robotd --fake`. **Neither has been confirmed on the robot yet** (section 6). The beak needs the joints powered: it cannot move on a limp robot.
 
+Since then, on the robot:
+- 09/12/2026: autonomy with speech, and the beak and head sway seen moving by the user.
+- 11/12/2026: the duck says what its camera names (`autod --see`), talks about twice as often (`--talk 2`), is never quiet for long (`--muse-s 12`), and has 321 phrases against 33, written with choices and said in turns (section 4). The speaker went from 80 % to full (`audio-setup.md`). One run with the first three of those; the musing and the last settings are installed and not yet run.
+
 ## 1. The short version
 
 ```
@@ -80,7 +84,7 @@ robotd moves the beak and the head for this whenever the joints are powered: whi
 | Method | Parameters | What it does |
 |---|---|---|
 | `say.text` | `text`, `within_s` (optional) | Says the text. |
-| `say.remark` | `occasion`, `with` (names and values, optional), `within_s` (optional) | Picks one of the occasion's phrases, not the one said last, fills it in and says it. |
+| `say.remark` | `occasion`, `with` (names and values, optional), `within_s` (optional) | Picks one of the occasion's phrases, not the one said last, fills it in and says it. With a `thing` in `with`, the thing's own phrases (`saw_dog` for `saw`) are used where the file has any. |
 | `say.status` | | What is loaded, cached, being made and being said. |
 
 The answer carries `state`: `speaking` when the sentence was in the cache and has started, `making` when it was not, `busy` when something else is being said. Every connected client is told `say.started` (with the text and its length in seconds) and `say.done`.
@@ -128,7 +132,52 @@ No two remarks come within 12 s of each other, apart from `edge`. The remarks dr
 
 While `sayd` is speaking, `autod` leaves the beak to it, drops its own chirps, and counts the sound as the duck's own so that the microphone does not answer it.
 
-The phrases file also has occasions nothing raises yet, for the camera: `saw`, `going_to` and `like`, each with a `{thing}` to fill in.
+Two more occasions from 11/12/2026: `survey`, one stop to look around in five, and `musing`, which is not about anything. `--muse-s N` has the duck say a `musing` phrase after N to 2N seconds in which nothing was said, whatever it is doing, a nap apart; as written (0) it speaks only when there is an occasion.
+
+`--talk` scales all of that: the chance of each remark is multiplied by it and the 12 s and the idle wait divided by it. Dukki runs `--talk 2` from 11/12/2026, after the user found 17 remarks in ten minutes too quiet. A test holds that a talkative duck walks the silent duck's course too.
+
+### What it sees
+
+`autod --see` (in Dukki's `AUTOD_ARGS` from 11/12/2026, with `--speak`) has the duck say what its camera names. While it is on its own, `autod` asks `mediad` for looks with the `things` detector (`vision-setup.md`) and reads the answers without ever waiting for one. The rule, with the value as written and the one Dukki runs:
+
+| | As written | Dukki | |
+|---|---|---|---|
+| `--see-hz` | 2 | 4 | Looks a second asked of `mediad`. |
+| `--see-looks` | 2 | 1 | Looks running a thing must be found in. Walking, the detector names things in single looks that are not there; Dukki takes them, for the talk. |
+| `--see-score` | 0.5 | 0.55 | The least score that counts. |
+| `--see-again-s` | 45 | 20 | The same thing is not spoken of again for this long, however long it stays in view. |
+| `--see-gap-s` | 8 | 5 | Nothing seen is spoken of within this long of the end of anything else the duck says. |
+
+With several things in view, the one longest unspoken of goes first. The brain's own remarks come first; what is seen is spoken of only on a tick the brain has nothing to say and nothing is being said.
+
+`autod` raises `saw` with the thing's name as the detector spells it. In the phrases file a thing can have lines of its own, `saw_<thing>` with `_` for a space, and is then spoken to in those:
+
+```text
+saw_dog: [Hi|Hello|Hey] [dog|puppy|doggo].
+saw_dog: Woof!
+saw_potted_plant: Needs watering.
+saw: [Look|Ooh|Oh], {a thing}!
+```
+
+A thing with no lines of its own gets one of the `saw` lines with its name in it. Every one of the 23 things the detector is switched on for has lines of its own in the shipped file, between 4 and 23 each, so all of them are made ahead of time; a test holds that.
+
+**First run, 11/12/2026 22:08** (`talk1-auto-20261211-220820`, 9.4 minutes, `--talk 2`, 4 looks a second, two looks running, no musing yet): 27 remarks against 17 in the run before, 8 of them for things seen (person three times, dog twice, cup, suitcase, bed), and still silences of up to 68 s. The brain speaks on events, and a duck surveying or standing still has none. Hence `--muse-s 12`, the `survey` remarks, and one look at a score of 0.55 in place of two at 0.5, all on the robot from 22:18 the same evening and not yet run.
+
+`sayd` was making the new file through the whole of that run: two small cores flat out (198 % of a core on average), 224 sentences made in the 9.4 minutes, the board a third busy. No control-loop tick was missed in 28,720, no bus read was dropped, and the robot did not fall. Five sentences were asked for before they were made and came too late to say.
+
+Replayed over the detector's record of the earlier 11/12 autonomy run (10.5 minutes at 2 looks a second), the rule as written would have spoken 9 times, and with Dukki's waits 12 times; taking single looks, 35 times. What 4 looks a second does to that is for the next run to say.
+
+### As many ways of saying it as the file can hold
+
+Three things in `sayd` are for variety:
+
+- **Choices.** `[this|that]` in a phrase is a choice, and the line stands for every way of choosing, so `[Hi|Hello|Hey] [dog|puppy|doggo].` is nine phrases. A choice may be empty (`[Oh. |]Hello.`); a line may stand for 64 phrases at most.
+- **Turns.** Every way of saying an occasion is said once before any is said again, and the last of one round is not the first of the next. While the robot is still making a new file's sentences, the ones already made are preferred.
+- **`{a thing}`** is the thing with its article, "a dog" or "an umbrella".
+
+The shipped file has 321 phrases with nothing to fill in, against 33 on 09/12: 150 for the brain's occasions (28 for `musing`, 18 for `blocked`, 17 for `explore`, 12 for `idle`) and 171 for the 23 things. They are made in turns across the occasions, so a robot part of the way through has something to say on each. Each is made once, at about 2.5 s a sentence on the robot (224 in 9.4 minutes), so the whole file takes it about a quarter of an hour in the background the first time `sayd` starts with it.
+
+The phrases file also has two occasions nothing raises yet: `going_to` and `like`, each with a `{thing}` to fill in.
 
 ## 5. The control loop
 
@@ -150,8 +199,9 @@ This was with the policy held. A walking policy's inference adds to the loop's o
 
 - **The beak on the robot.** Seen moving with the words only against `robotd --fake`, held and driving (a swing of about 20 degrees at the robot's `mouth_alpha` of 0.2). On the robot, press Start once so the joints are powered, then check it against the sound and set `--mouth-lead-ms` if the beak trails (the speaker's pipeline has some delay) and `--mouth-max` if it opens too wide or too little.
 - **The head's sway while walking.** Seen on the fake robot only while it holds a pose. While a policy drives, the sway is added to the head command the policy follows, as the chorale's sway is; the fake robot's head under a policy is not readable, so this is unchecked. Watch that it does not unsettle a walk.
-- **Autonomy with speech.** `autod --speak` is installed and has not yet run switched on. Check that the remarks are not too many, and that the microphone does not answer the duck's own voice.
+- **Autonomy with speech.** Run switched on from 09/12/2026 (17 remarks in the 10.5 minutes of 11/12, all from the cache, no tick missed). Still to judge by ear: whether the remarks are too many or too few, and whether the microphone answers the duck's own voice.
+- **Saying what it sees, and saying more.** On the robot from 11/12/2026. Still to hear from the user: whether it is talkative enough with the musing and the single looks, how often it greets a thing that is not there, and which lines to drop or reword.
 - **The loop while walking.** Repeat section 5's check during a walk.
 - **The voice.** Hugo at the model's own speed was chosen by measurement, not by ear. `sayd --voice` takes any of the model's eight, and a change makes a new cache.
-- **New sentences are silent the first time.** Fine for phrases, which are all made at start. For the camera's `{thing}` phrases, the plan is to make every phrase for every class the detector knows ahead of time, as the fixed ones are.
+- **New sentences are silent the first time.** A sentence takes longer to make than to say on the small cores, and the network takes 3 s to load, so one made when first wanted is usually too late. Fine for phrases with nothing to fill in, which are all made at start; the general `{thing}` lines are only for a thing the file has no lines for.
 - **"Hugo crisp".** No build or setting of KittenTTS by the name crisp was found. This uses nano 0.8 fp32, the fastest on the board of those measured.

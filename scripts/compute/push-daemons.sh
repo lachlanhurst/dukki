@@ -49,7 +49,7 @@ ROBOTD_FAKE="${ROBOTD_FAKE:-0}"
 CAMERA_ROTATE="${CAMERA_ROTATE:-0}"
 TOF_QUALITY="${TOF_QUALITY:-1}"
 MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0 reloc_probation_stops=2 project.drop_m=0.12 project.tall_m=0.15 walked_straight=1.1}"
-AUTOD_ARGS="${AUTOD_ARGS---no-body-pose --no-ball --no-laser --no-nap --survey-every-stop --lost-turn-rad 1.2 --turn-until-clear --plan-routes --react-m 0.35 --stop-m 0.10 --start-kick-s 0 --floor-like-mapper --hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50 --keen 0.6 --pace 0.9 --walk-turns --drop-m 0.40 --floor-offset-m 0.02 --status-socket /run/autod/status.sock --speak}"
+AUTOD_ARGS="${AUTOD_ARGS---no-body-pose --no-ball --no-laser --no-nap --survey-every-stop --lost-turn-rad 1.2 --turn-until-clear --plan-routes --react-m 0.35 --stop-m 0.10 --start-kick-s 0 --floor-like-mapper --hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50 --keen 0.6 --pace 0.9 --walk-turns --drop-m 0.40 --floor-offset-m 0.02 --status-socket /run/autod/status.sock --speak --talk 2 --muse-s 12 --see --see-hz 4 --see-looks 1 --see-score 0.55 --see-again-s 20 --see-gap-s 5}"
 TARGET=aarch64-unknown-linux-gnu
 DAEMONS=("$@")
 (( ${#DAEMONS[@]} )) || DAEMONS=(robotctl tofd)
@@ -246,12 +246,35 @@ fi
 #                         a hand on its head), ask sayd for one of that occasion's phrases; while
 #                         sayd talks it has the beak and the quacks wait. With no sayd running the
 #                         duck quacks as before (docs/speech-setup.md)
+#   --talk 2              the brain's remarks twice as likely and half as far apart (6 s) as
+#                         written: the user found the duck too quiet (11/12/2026)
+#   --muse-s 12           never quiet for long: after 12 to 24 s with nothing said the duck
+#                         says something about nothing in particular (the `musing` phrases),
+#                         whatever it is doing. The first run with --talk 2 (talk1, 11/12/2026)
+#                         still had silences of a minute: the brain speaks on events, and a duck
+#                         surveying or standing has none
+#   --see                 say what the camera sees: while the duck is on its own, mediad's `things`
+#                         detector is asked for looks, and a thing it finds gets a word
+#                         ("Hi dog."). Needs --speak, and
+#                         [things_detector] switched on (docs/vision-setup.md); without it the
+#                         duck sees nothing and the journal says so once
+#   --see-hz 4            looks a second (as written 2): walking, a thing is often in view for
+#                         less than the second two looks at 2 a second take
+#   --see-looks 1         one look is enough (as written 2), and
+#   --see-score 0.55      at this score (as written 0.5): with two looks running the talk1 run
+#                         spoke of 8 things in 9 minutes. The price is a word now and then for a
+#                         thing that is not there
+#   --see-again-s 20      the same thing is not spoken of again for this long (as written 45)
+#   --see-gap-s 5         nor anything seen within this long of the end of anything said (as
+#                         written 8)
 # They need microduck dukki's autod; upstream's refuses the arguments and would not start.
 if [[ -n "$AUTOD_ARGS" && " ${DAEMONS[*]} " == *" autod "* ]]; then
   grep -q 'status_socket' "${MICRODUCK_DIR}/autod/src/main.rs" \
     || die "this autod has no --status-socket; push with AUTOD_ARGS= for upstream's brain"
   [[ "$AUTOD_ARGS" != *--speak* ]] || grep -q 'say_socket' "${MICRODUCK_DIR}/autod/src/main.rs" \
     || die "this autod has no --speak; push with AUTOD_ARGS set without it"
+  [[ "$AUTOD_ARGS" != *--see* ]] || grep -q 'media_socket' "${MICRODUCK_DIR}/autod/src/main.rs" \
+    || die "this autod has no --see; push with AUTOD_ARGS set without it"
   mkdir -p "${STAGE}/systemd/autod.service.d"
   cat > "${STAGE}/systemd/autod.service.d/dukki.conf" <<EOF
 # Installed by push-daemons.sh (AUTOD_ARGS). Delete this file, systemctl daemon-reload and restart
