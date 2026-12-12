@@ -2,7 +2,7 @@
 
 The first runs of a trained policy on the assembled Dukki, 21 and 22/11/2026: what was tested, what was measured, and what each finding means for the robot's settings and for training. The walk policy at zero command is also what the robot stands with, so most of the tests are stands.
 
-From 06/12/2026 the walk slot holds nohopF 18493 on trial: run D 15995 fine-tuned not to hop from foot to foot, so that robotd's odometry stops reading short (section 14.13). Before it, and still the reference, the robot ran the walk policy run D 15995 (run `2026-12-01_02-59-22_dukki-walk-freshD-s4`, microduck_rl `dukki-j288`; section 14.6) for walking and for standing still, with robotd's leg filter at 0.84 and head filter at 0.5, the IMU median off and kd 0.07 (section 2). The stand-up policy softer 10750 is kept for getting up after a fall only (robotd's `policy.stand_only_to_get_up`, section 13; the policy itself, section 14.8). It stands still after stopping on carpet and on a hard floor, gets itself up and hands back to the walk policy, and sits and stands on the sit-stand policy still50 11749 (sections 9 and 14.10). Why the robot is more restless than the simulation, and why its falls lean backwards, are still open (section 15). Sections 3 to 12 trace how it got here, from 21/11/2026; section 13 is the shake after stopping, 26/11/2026; section 14 is left against right, stiffer joints and a policy that sees its joints' recent history, 28 to 29/11/2026, then joint friction under load, run D on the robot, a softer get-up and sit-stand rise trained at the robot's friction, 30/11 to 02/12/2026, then a sit-stand that shuffles less, a higher jump and faster walking, 02 to 04/12/2026.
+From 12/12/2026 the walk slot holds softJ 19492, nohopF 18493 fine-tuned to put its feet down softly (section 16), with nohopF kept beside it as the way back. From 06/12/2026 the walk slot held nohopF 18493 on trial: run D 15995 fine-tuned not to hop from foot to foot, so that robotd's odometry stops reading short (section 14.13). Before it, and still the reference, the robot ran the walk policy run D 15995 (run `2026-12-01_02-59-22_dukki-walk-freshD-s4`, microduck_rl `dukki-j288`; section 14.6) for walking and for standing still, with robotd's leg filter at 0.84 and head filter at 0.5, the IMU median off and kd 0.07 (section 2). The stand-up policy softer 10750 is kept for getting up after a fall only (robotd's `policy.stand_only_to_get_up`, section 13; the policy itself, section 14.8). It stands still after stopping on carpet and on a hard floor, gets itself up and hands back to the walk policy, and sits and stands on the sit-stand policy still50 11749 (sections 9 and 14.10). Why the robot is more restless than the simulation, and why its falls lean backwards, are still open (section 15). Sections 3 to 12 trace how it got here, from 21/11/2026; section 13 is the shake after stopping, 26/11/2026; section 14 is left against right, stiffer joints and a policy that sees its joints' recent history, 28 to 29/11/2026, then joint friction under load, run D on the robot, a softer get-up and sit-stand rise trained at the robot's friction, 30/11 to 02/12/2026, then a sit-stand that shuffles less, a higher jump and faster walking, 02 to 04/12/2026.
 
 ## 1. Setup and tools
 
@@ -33,7 +33,7 @@ Simulation tests, `scripts/policy/sim/`, run from a microduck_rl checkout on the
 
 | Setting | Value | Why |
 |---|---|---|
-| Walk policy | nohopF 18493 on trial from 06/12/2026 (section 14.13); run D 15995 before it, which also stands still | Run D, from 01/12/2026: trained from scratch with joint friction drawn around the robot's own; it answers small commands that mpush2 ignored (section 14.6). mpush2 12750 before it (gearplay 10000's recipe fine-tuned on soft ground with bigger pushes; section 13), gearplay 10000 before that (section 8) |
+| Walk policy | softJ 19492 from 12/12/2026 (section 16), with mapd's `odom_cal.forward_scale=0.9`; nohopF 18493 before it, on trial from 06/12/2026 (section 14.13); run D 15995 before that. Each also stands still | Run D, from 01/12/2026: trained from scratch with joint friction drawn around the robot's own; it answers small commands that mpush2 ignored (section 14.6). mpush2 12750 before it (gearplay 10000's recipe fine-tuned on soft ground with bigger pushes; section 13), gearplay 10000 before that (section 8) |
 | Stand slot | stand-up softer 10750, for getting up only (`policy.stand_only_to_get_up = true`) | From 01/12/2026: run `2026-12-01_20-34-20_dukki-standup-softer-kp1-kdr`, gentle 10250 fine-tuned for a softer get-up (section 14.8). Gentle 10250 before it (run `2026-11-25_16-21-13_dukki-standup-gentle-kp1-kdr`); doing the standing too, that one shook after every stop on carpet (section 13) |
 | kp | 1.0 N·m/rad (`bus.bridge_kp_per_gain = 0.005` × gain 200) | What the Dukki policies train at; robotd's default gave 2.0 |
 | kd | 0.07 N·m·s/rad (`bus.bridge_kd`) | Standing went from restless to still (section 5.7); inside the 0.05 to 0.08 gearplay trained with |
@@ -727,8 +727,57 @@ On the robot, 06/12/2026, nohopF 18493 in the walk slot with everything else unc
 - Hard sideways pushes spin the robot and it then falls backwards (section 8).
 - The policy sharing the standing and walking work unevenly between the legs' joints (section 14.3): check whether a mirror-trained checkpoint shares it more evenly in simulation before trying one on the robot.
 - The right veer walking straight survived the right knee's rebuild (section 14.3): on 05/12/2026 `odom_test.py fwd` on run D 15995, hard floor, 0.15 m/s with no yaw command, turned −100° in about 11 s (−0.17 rad/s steady from 2 s in, against about −0.1 for mpush2) and ended 1.1 m ahead and 1.1 m right. The IMU and the odometry both saw the turn. Walking, the hip yaws sit at +4.2° left and +0.8° right (both about +1° standing).
+- softJ 19492 (section 16): pushes by hand against nohopF, standing still after a stop on carpet, a measure of how much quieter it is, why its odometry reads long on the robot and not in simulation, and the training code committed on the training host.
 - nohopF 18493 (section 14.13): a taped walk at 0.15 and 0.4 m/s for the odometry's scale, pushes by hand against run D 15995, standing still after a stop on carpet and on the hard floor, and whether to keep it in the walk slot.
 - The sidestep (left about twice right) and the right veer, which neither stiffer joints nor a memory removed (section 14).
 - Run D (section 14.6): the right turn while walking backwards; a recorded push test, and mpush2 back to back on the same day; whether it keeps turning as the joints warm or stiffen past what it trained on (every joint at 2 times it still turns in simulation, at 3 times it does not).
 - `JOINT_TRAVEL_DEG` for the left knee and the ankles, from the 28/11/2026 recheck (`hardware.md` section 12), in microduck and microduck_rl.
 - Sweep the hip rolls (section 12.2), and randomise friction by joint and direction in training, sized from the sweeps (extra drag up to about 0.05 N·m on a random side), so the next sticky joint costs less; friction fine-tunes have cost turning on the spot before (section 8), so judge it on the on-the-spot turns.
+
+## 16. A softer landing, 08 to 12/12/2026
+
+The walk taps: each foot meets the floor at about a third of a metre a second. The aim was a quieter walk that keeps nohopF 18493's odometry, its slow walking and turning, its top speed and its push recovery. Two attempts; the second is on the robot.
+
+### 16.1 The cost, and the first attempt (softA, 08 to 09/12)
+
+A new cost in microduck_rl `tasks/dukki.py`, `DUKKI_SOFT_LANDING`: for each landing, the square of the sole's downward speed one policy step before the foot sensor first reports contact. A probe (`runs/touchdown_probe.py` on the training host) measures the landing speed, the peak force under the sole in body weights and the speed reached, in the robot-like simulation.
+
+softA 19992 (nohopF plus 1,500 iterations at weight −1.5) landed at 0.17 m/s against 0.36 and at 1.64 body weights against 2.20, with the speed, the odometry and the small commands about as nohopF's. Two things were wrong with it:
+
+- It fell more to the hardest kicks (51 of 864 against 36) and on rough ground (225 of 600 against 138). Training longer (softC) made the kicks worse, not better.
+- On the robot it held the neck about 7° lower at the same head command. The policy drives the head joints, and nothing in the cost or the checks looked at them. The depth sensor then looked 26° below level where nohopF has it at 18°, the neck drew three times the current, and the floor read as obstacles to the duck on its own (`mapping-study.md` section 21 has what a drooping head does to the floor). It came off the robot on 09/12.
+
+### 16.2 The second attempt (softJ, 11/12)
+
+What was added, all in microduck_rl on the training host:
+
+| Addition | Why |
+|---|---|
+| Head anchor (`tasks/head_anchor_ppo.py`, `DUKKI_HEAD_ANCHOR`): the head's action columns are tied to a frozen copy of nohopF's actor, and at zero command every column is | The head droop reproduces in simulation (`runs/head_probe.py`). The head alone was not enough: the standing trunk pitch drifts about 1° between runs and nohopF's head follows it about four to one |
+| A minimum air time on the landing cost and on the swing floor (0.08 s) | Without it 60 to 75 % of the landing cost is charged on one-step breaks of contact under training's action noise, and the policy answers with a stride a tenth shorter and a top speed of 0.32 to 0.36 m/s (softE, softF) |
+| A floor under the swing height (`DUKKI_SWING_FLOOR`, 15 mm) | Without it the policy buys soft landings with low steps (12 mm) and loses turning on the spot and rough ground (softD) |
+
+Each candidate is 1,000 iterations from nohopF 18493 with the no-flight cost kept at −20. In the robot-like simulation:
+
+| | nohopF 18493 | softJ 19492 | softH 19492 | softA 19992 |
+|---|---|---|---|---|
+| Landing cost weight | none | −8 | −4 | −1.5, no air-time minimum |
+| Landing speed, m/s | 0.36 | 0.19 | 0.23 | 0.17 |
+| Peak force under the sole, body weights | 2.19 | 1.65 | 1.82 | 1.63 |
+| Speed reached at a 0.5 command, m/s | 0.396 | 0.387 | 0.392 | 0.384 |
+| Falls to one kick, of 864 | 36 | 35 | 41 | 51 |
+| Falls on rough ground, hard and soft, of 600 each | 12, 138 | 21, 160 | 21, 141 | 225 on soft |
+| Odometry | −0.4 to −1.7 % | −2.1 to −2.6 % | −1.8 to −2.1 % | about −2 % |
+
+softJ's right turns and sidesteps are about a tenth weaker than nohopF's. The exported networks are `policies/dukki_walk_softJ_19492.onnx` and `dukki_walk_softH_19492.onnx`.
+
+### 16.3 softJ on the robot (11 to 12/12)
+
+- **The head is held.** Back to back with nohopF on the same pack, a fresh map each (11/12, 3.5 and 2.6 minutes on its own): neck target at rest +12.4° against +13.1°, neck current 115 against 112 mA, the depth sensor 19.1° below level against 19.7°, no fall in either.
+- **The first run looked worse than that** (11/12, 22:26: floor slope 1.5°, 6.2 obstacle stops a minute against nohopF's 4.9 two days before). The pair showed it was not the policy. The stops were the obstacle gate's floor rule under a head that sits further down than its joints say, under either policy (`mapping-study.md` section 21).
+- **Its odometry reads long on the robot,** about 10 % walking at a 0.35 command, where nohopF reads about 5 % and the simulation had softJ 2 % short. Measured against a wall with the depth sensor and a tape (`mapping-study.md` section 22). mapd runs with `odom_cal.forward_scale=0.9` while softJ walks. The cause is not known.
+- Six runs on its own between 11/12 and 12/12, 53 minutes in all: three falls, one at a low thing it had stopped in front of and turned away from, two not explained.
+
+Not done: pushes by hand against nohopF, standing still after a stop on carpet, a measure of the sound (the head's microphone could give one), and a taped walk at slow speed. The training code for both attempts is on the training host and was not yet committed when this was written.
+
+To go back to nohopF: swap the two walk lines in `scripts/policy/robotd.toml` (or `robotctl policy load walk` with nohopF's file) and take `odom_cal.forward_scale` out of mapd's settings.

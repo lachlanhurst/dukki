@@ -48,8 +48,20 @@ mouth_alpha = 0.2
 # foot to foot and the contact odometry loses that distance (10 to 17 % short at pad speeds); in simulation
 # nohopF reads within 2 % and falls to one kick as run D does (dukki docs/mapping-study.md section 12).
 # To go back: restore robotd.toml.15995-before-nohopF, or swap the two lines below.
-walk = "/opt/robot/policies/dukki/dukki_walk_nohopF_18493.onnx"
-# walk = "/opt/robot/policies/dukki/dukki_walk_freshD_15995.onnx"
+# Tried 08 to 09/12/2026: softA 19992 (run 2026-12-08_19-16-27_dukki-walk-softA), nohopF 18493 fine-tuned with
+# a cost on the speed each sole meets the floor at, for a quieter walk. It landed softly and held the head
+# about 7 degrees lower, which read the floor as walls to the duck on its own; taken off again
+# (docs/policy-testing.md section 16).
+# On trial from 11/12/2026: softJ 19492 (run 2026-12-11_20-13-55_dukki-walk-softJ), nohopF 18493 fine-tuned
+# 1,000 iterations with the landing cost, the head's and the standing pose's actions held to nohopF's
+# (tasks/head_anchor_ppo.py) and a floor under the swing height. In simulation it lands at 0.19 m/s against
+# 0.36, stands with the head where nohopF holds it, reaches nohopF's speeds and falls to one kick as often
+# (35 against 36 of 864). On the robot its odometry reads about 10 % long walking briskly, where nohopF's
+# reads about 5 %: mapd runs with odom_cal.forward_scale=0.9 while this is the walk policy
+# (scripts/compute/push-daemons.sh, docs/mapping-study.md section 22). To go back: swap the two lines below
+# and take the forward scale out of mapd's settings.
+walk = "/opt/robot/policies/dukki/dukki_walk_softJ_19492.onnx"
+# walk = "/opt/robot/policies/dukki/dukki_walk_nohopF_18493.onnx"
 # Stand-up softer 10750 (run 2026-12-01_20-34-20_dukki-standup-softer-kp1-kdr): gentle 10250 fine-tuned with
 # the penalty on fast trunk motion starting at 4 rad/s (gentle's started at 6) and joint friction drawn around
 # the robot's own, for a softer, slower get-up (docs/policy-testing.md section 14.8). On the robot from
@@ -206,3 +218,10 @@ enabled = true
 [things_detector]
 enabled = true
 classes = "person, cat, dog, potted plant, chair, couch, bed, dining table, tv, laptop, book, bottle, cup, backpack, handbag, suitcase, sports ball, teddy bear, vase, clock, bicycle, bird, umbrella"
+
+# The head's IMU (the BMI088 on the head board, read by tofd and served as head_imu.stream), on from
+# 11/12/2026. autod's floor rule reads it for which way is up to the depth sensor
+# (--floor-derived-m in scripts/compute/push-daemons.sh, docs/mapping-study.md section 21), and
+# scripts/policy/map_record.py records it. Read at tofd start: change it, then systemctl restart tofd.
+[head_imu]
+enabled = true
