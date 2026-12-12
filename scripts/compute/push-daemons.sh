@@ -48,7 +48,7 @@ DRY_RUN="${DRY_RUN:-0}"
 ROBOTD_FAKE="${ROBOTD_FAKE:-0}"
 CAMERA_ROTATE="${CAMERA_ROTATE:-0}"
 TOF_QUALITY="${TOF_QUALITY:-1}"
-MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0 reloc_probation_stops=2 project.drop_m=0.12 project.tall_m=0.15 walked_straight=1.1 odom_cal.forward_scale=0.9}"
+MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.14 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0 reloc_probation_stops=2 project.drop_m=0.12 project.tall_m=0.15 walked_straight=1.1 odom_cal.forward_scale=0.9 walk.enabled=true}"
 AUTOD_ARGS="${AUTOD_ARGS---no-body-pose --no-ball --no-laser --no-nap --survey-every-stop --lost-turn-rad 1.2 --turn-until-clear --plan-routes --react-m 0.35 --stop-m 0.10 --start-kick-s 0 --floor-like-mapper --hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50 --keen 0.6 --pace 0.9 --walk-turns --drop-m 0.40 --floor-derived-m 0.035 --head-imu-mount=0.09076,0.00183,0.99583,0.00917 --floor-plane-m 0.025 --status-socket /run/autod/status.sock --speak --talk 2 --muse-s 12 --see --see-hz 4 --see-looks 1 --see-score 0.55 --see-again-s 20 --see-gap-s 5}"
 TARGET=aarch64-unknown-linux-gnu
 DAEMONS=("$@")
@@ -167,9 +167,20 @@ fi
 # walks on its own (measured against a wall with the depth sensor and a tape, 12/12/2026); with
 # nohopF 18493 in the walk slot take it out again (MAPD_SET without it): that one reads about 5 %
 # long and its recordings map no better at 0.95 than at 1.0 (docs/mapping-study.md section 22).
+# walk.enabled=true: a particle filter follows the robot between the stops, weighed against the
+# map by every depth frame of the walk; its place is where the next stop's match is looked for,
+# where a stop that is not believed is drawn, and the pose mapd gives out on the way. With it the
+# limit on the turn a believed match may ask for is 8 degrees, not 5 (track_max_correction_rad
+# 0.14, was 0.0873): at 5 a run ends with well-fitting stops refused for the turn, and the filter
+# with them (two runs on the robot, 12/12/2026; docs/mapping-study.md section 23). Without the
+# filter put the limit back to 0.0873: the wider one alone made the second run's map worse. A
+# map saved with the filter on may not load in a mapd without it. Needs microduck dukki's mapd
+# with the walk settings (maploc::mcl); an older one refuses the setting and would not start.
 if [[ -n "$MAPD_SET" && " ${DAEMONS[*]} " == *" mapd "* ]]; then
   grep -q 'long = "set"' "${MICRODUCK_DIR}/mapd/src/main.rs" \
     || die "this mapd has no --set; push with MAPD_SET= for upstream's mapper"
+  [[ "$MAPD_SET" != *walk.enabled* ]] || grep -q 'pub struct WalkConfig' "${MICRODUCK_DIR}/maploc/src/mapper.rs" \
+    || die "this mapd has no walk filter; push with MAPD_SET set without walk.enabled"
   sets=""; for kv in $MAPD_SET; do sets+=" --set ${kv}"; done
   mkdir -p "${STAGE}/systemd/mapd.service.d"
   cat > "${STAGE}/systemd/mapd.service.d/dukki.conf" <<EOF

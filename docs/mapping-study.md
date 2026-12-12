@@ -1118,3 +1118,81 @@ mapd runs with `odom_cal.forward_scale=0.9` while softJ is the walk policy (`pus
 - The robot's journal is capped at 20 MB and had lost the first five minutes of a ten-minute run's logs by its end: copy the logs during a long run, or raise the cap.
 - Why softJ's odometry reads long on the robot: a stance foot that slips, or which foot the odometry holds to as the other lands softly. A taped walk at several speeds, both policies.
 - Not tried, and outside what the mapper does now: heading from the house's own right angles (the wall directions in one stop's scan give the heading to within a quarter turn, with no drift); placing the last few stops together, so that three good fits outvote one weak one; not drawing a refused stop; the forward scale and the gyro's drift as unknowns the map solves for; printed tags on the walls, read by the camera, as the ground truth all of this lacks.
+
+## 23. Knowing where it is between the stops: a particle filter (12/12/2026)
+
+Everything up to here corrects the robot's place at a stop and carries odometry between two of them. This section tries the other way: a particle filter against the map, fed by the depth sensor while the robot walks. The design is in microduck `docs/design/mapping-design.md` section 3.1; the code is `maploc::mcl` and the mapper's `walk` settings, off unless `walk.enabled=true`.
+
+### 23.1 The filter by itself, on the recordings
+
+`maploc` example `mcl_replay` runs the mapper over a recording for the map and for which stops it believed, then the filter over the same recording from the first stop, on raw odometry. It is scored where the robot arrives at a believed stop after a walk of 0.3 m or more: how far is the filter from the place the mapper finally gave that stop, beside odometry carried from the stop before. The map it weighs against is the final map without the stop being walked to. Twelve autonomy recordings: six with softJ (mapper's forward scale 0.9) and six with nohopF (1.0).
+
+| | softJ, 71 arrivals: median | at 90 % | over 30 cm | nohopF, 86 arrivals: median | at 90 % | over 30 cm |
+|---|---|---|---|---|---|---|
+| Odometry from the stop before | 8.6 cm | 21.1 cm | 3 | 5.7 cm | 20.1 cm | 4 |
+| Filter, every return, running free | 6.7 cm | 93.3 cm | 14 | 4.8 cm | 296.6 cm | 22 |
+| Filter, every return, put back at each believed stop | 5.7 cm | 20.1 cm | 5 | 4.3 cm | 33.4 cm | 11 |
+| Filter, tall returns only, running free | 4.6 cm | 128.6 cm | 11 | 3.8 cm | 13.6 cm | 2 |
+| Filter, tall returns only, put back at each believed stop | 4.1 cm | 21.6 cm | 5 | 3.7 cm | 17.5 cm | 3 |
+
+- Fed every return and left to itself the filter lost the robot for good in two runs. One was after a fall, where the mapper was lost too for four minutes. The other had no fall: between 181 and 202 s it walked off, ended up to 6 m and 76° out, and all the while its guesses agreed with one another to 2 to 6 cm. A filter's spread is not its error.
+- The returns that misled it were the floor, read as a low wall under a head tilted further than its joints say (section 21). Returns 15 cm or more over the floor (`project.tall_m`) are never that. With only those and running free, ten of the twelve runs are nearer than odometry at the median, one is a little further (6.9 cm against 5.8), and the twelfth is the fall.
+- It does not find itself after a fall. That stays the mapper's job (section 19), and the filter is put back where the mapper finds the robot.
+- Its heading is a little worse than the gyro's: 5.2° against 3.9° at 90 % for softJ, 3.8° against 3.0° for nohopF.
+- Each guess carries its own forward scale for the odometry. Started at the mapper's 0.9, the softJ runs end at 0.83 to 0.94 (the wall walk of section 22.2 says about 0.90), the nohopF runs at 0.88 to 1.02.
+- About 0.02 ms a frame at 400 guesses on the Mac. More guesses (1,000), half the motion noise, or a frame counted as one return in place of three change nothing that matters.
+
+### 23.2 In the mapper
+
+With `walk.enabled` the filter's place as a stop begins is where the stop's match is looked for and what its correction is measured from; a stop whose match is not believed is drawn there, not where odometry had it; a believed stop puts the guesses back around itself; and the pose mapd gives out between stops is the filter's. When the filter has the robot further from odometry's prediction than a match may move a stop, it is set aside for that stop and its guesses are redrawn at odometry's place.
+
+Besides the stops believed, each replay now prints how well the map's stops agree with one another, whatever placed them: each stop's wall cells, where another stop has looked, land on that stop's walls or on floor it saw clear (`replay.rs`, "agreement"). The same twelve recordings, mapper as on the robot:
+
+| | softJ: off | on | nohopF: off | on |
+|---|---|---|---|---|
+| New-place stops believed | 70 % | 66 to 68 % | 78 % | 76 to 82 % |
+| Correction at a believed stop, median | 7.9 cm | 3.5 cm | 5.6 cm | 3.5 cm |
+| Wall cells on another stop's walls | 79.3 % | 78.9 to 79.9 % | 82.5 % | 83.2 to 85.4 % |
+| Wall cells on floor seen clear | 10.6 % | 10.0 to 10.4 % | 9.6 % | 7.2 to 8.8 % |
+
+The ranges are two replays that differ only in the seed of the filter's random draws: a few points either way is noise. So on these recordings the filter halves what a believed stop has to be moved by, which is the pose the brain walks on being that much nearer, and leaves the map about as it was. In the simulator, a room mapped with a true odometry and then walked with one 12 % long: 10.0 cm off on arriving without the filter, 4.4 cm with it (`maploc/tests/sim.rs`).
+
+### 23.3 On the robot
+
+mapd with `walk.enabled=true` beside the settings of section 22.5, softJ walking, the map wiped before each run, autod as it was.
+
+| | Run of 13:28, heading limit 5° | Run of 14:39, heading limit 8° |
+|---|---|---|
+| Length | 10.5 min, about 68 m | 9.8 min, about 60 m |
+| Falls | 0 | 0 |
+| Matched stops believed | 27 of 36 | 23 of 27 |
+| Refused with 60 % or more of the scan on walls | 3, wanting 6 to 12° | 0 |
+| Filter's place taken / set aside | 32 / 5 | 32 / 0 |
+| Stops for an obstacle | 47 | 25 |
+
+The first run ended as the run of section 22.4 had: three stops that fitted well, each refused for the turn it asked for. At the first of them the filter wanted 8° the same way and was set aside by the same 5°. So the second run had the limit at 8° (`track_max_correction_rad=0.14`), and nothing was refused for a turn or set aside. The two runs went different ways about the house, so their stop counts are not to be compared.
+
+Each recording replayed with the filter off and on, at both limits:
+
+| Run | | Off, 5° | Off, 8° | On, 5° | On, 8° |
+|---|---|---|---|---|---|
+| 13:28 | Wall cells on another stop's walls | 79.5 % | 81.3 % | 82.6 % | 84.5 % |
+| | on floor seen clear | 10.6 % | 9.6 % | 7.5 % | 7.0 % |
+| | New-place stops believed (of 25) | 19 | 20 | 19 | 21 |
+| 14:39 | Wall cells on another stop's walls | 77.5 % | 72.9 % | 80.1 % | 81.2 % |
+| | on floor seen clear | 9.5 % | 13.7 % | 6.7 % | 7.1 % |
+| | New-place stops believed (of 20) | 13 | 13 | 15 | 16 |
+
+On both the map agrees with itself about 3 points better with the filter. The wider limit helps with the filter and, without it, made the second map worse: a filter that has watched the walls all the way to the stop is some reason to believe a large turn, and odometry alone is not. Two runs, and the seed moves these by a few points.
+
+### 23.4 As it stands, and open
+
+mapd runs with `walk.enabled=true` and the heading limit at 8° (`push-daemons.sh` `MAPD_SET`). To go back, push mapd with those two out of `MAPD_SET`; a map saved with the filter on may hold edges an older mapd does not read, so keep or wipe the map accordingly.
+
+- The dashboard draws the filter's pose as the robot's, and shows nothing else of it: whether it was taken or set aside, its spread and its scale are in mapd's journal, one line a stop.
+- autod has only been watched, not measured, on a pose that now moves a little between stops.
+- The filter's own scale could replace the hand-set `odom_cal.forward_scale`; it is not fed back.
+- Heading: the filter is a little worse than the gyro. Heading from the house's right angles (section 22.5) would suit it as an extra witness.
+- There is still no ground truth. The agreement of a map with itself says it is sharp, not that it is right.
+- Both robot runs were logged by following the journals into files as they went (`/root/start_walk_run.sh` on the robot), which is the way round the 20 MB journal.
+
