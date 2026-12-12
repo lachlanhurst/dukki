@@ -48,8 +48,8 @@ DRY_RUN="${DRY_RUN:-0}"
 ROBOTD_FAKE="${ROBOTD_FAKE:-0}"
 CAMERA_ROTATE="${CAMERA_ROTATE:-0}"
 TOF_QUALITY="${TOF_QUALITY:-1}"
-MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0 reloc_probation_stops=2 project.drop_m=0.12 project.tall_m=0.15 walked_straight=1.1}"
-AUTOD_ARGS="${AUTOD_ARGS---no-body-pose --no-ball --no-laser --no-nap --survey-every-stop --lost-turn-rad 1.2 --turn-until-clear --plan-routes --react-m 0.35 --stop-m 0.10 --start-kick-s 0 --floor-like-mapper --hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50 --keen 0.6 --pace 0.9 --walk-turns --drop-m 0.40 --floor-offset-m 0.02 --status-socket /run/autod/status.sock --speak --talk 2 --muse-s 12 --see --see-hz 4 --see-looks 1 --see-score 0.55 --see-again-s 20 --see-gap-s 5}"
+MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.0873 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0 reloc_probation_stops=2 project.drop_m=0.12 project.tall_m=0.15 walked_straight=1.1 odom_cal.forward_scale=0.9}"
+AUTOD_ARGS="${AUTOD_ARGS---no-body-pose --no-ball --no-laser --no-nap --survey-every-stop --lost-turn-rad 1.2 --turn-until-clear --plan-routes --react-m 0.35 --stop-m 0.10 --start-kick-s 0 --floor-like-mapper --hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50 --keen 0.6 --pace 0.9 --walk-turns --drop-m 0.40 --floor-derived-m 0.035 --head-imu-mount=0.09076,0.00183,0.99583,0.00917 --floor-plane-m 0.025 --status-socket /run/autod/status.sock --speak --talk 2 --muse-s 12 --see --see-hz 4 --see-looks 1 --see-score 0.55 --see-again-s 20 --see-gap-s 5}"
 TARGET=aarch64-unknown-linux-gnu
 DAEMONS=("$@")
 (( ${#DAEMONS[@]} )) || DAEMONS=(robotctl tofd)
@@ -162,6 +162,11 @@ fi
 # the run of 08/12/2026, microduck docs/design/mapping-design.md section 2.2. They need microduck
 # dukki's mapd with --set (the changed mapper); upstream's mapd refuses the argument and would
 # not start.
+# odom_cal.forward_scale=0.9: the robot goes 0.9 of the forward distance robotd's odometry says.
+# For the walk policy softJ 19492, whose odometry reads about 10 % long at the speeds the duck
+# walks on its own (measured against a wall with the depth sensor and a tape, 12/12/2026); with
+# nohopF 18493 in the walk slot take it out again (MAPD_SET without it): that one reads about 5 %
+# long and its recordings map no better at 0.95 than at 1.0 (docs/mapping-study.md section 22).
 if [[ -n "$MAPD_SET" && " ${DAEMONS[*]} " == *" mapd "* ]]; then
   grep -q 'long = "set"' "${MICRODUCK_DIR}/mapd/src/main.rs" \
     || die "this mapd has no --set; push with MAPD_SET= for upstream's mapper"
@@ -234,13 +239,43 @@ fi
 #                         warning came 0.66 to 0.88 m before where the walk was halted, the stop
 #                         0.19 to 0.33 m; on the last flat run it slows 19 s of 492 s walking), and
 #                         a drop stops the duck within 0.25 m either side of its way, a wall 0.12
-#   --floor-offset-m 0.02 the floor reads 2 cm low within half a metre of this robot, so with the
-#                         margin on top nothing under 5 to 6 cm high was an obstacle, and it fell
-#                         twice over a lip of about 5 cm (08/12/2026). Returns within 0.35 m are
-#                         raised by this before they are judged. Over that run it would have been
-#                         stopped 1.9 s before the first fall, and it goes inside the stop distance
-#                         51 more times in 379 s of walking, 27 of them just ahead of a stop it made
-#                         anyway
+#   --floor-derived-m 0.035 --head-imu-mount=...
+#                         what is floor is judged by the kinematics as the robot itself corrects
+#                         them: which way is up to the depth sensor from the head's own IMU
+#                         (robotd.toml [head_imu] enabled = true, tofd's head_imu.stream) against
+#                         the trunk's IMU and the head's joints, and how far the floor is from the
+#                         sensor's own floor returns. A return 3.5 cm over that floor, within
+#                         0.45 m, is an obstacle. On the robot from 12/12/2026 (first run: 2.7
+#                         stops a minute, the plane alone 4.4 to 4.8).
+#                         Measured on the recordings of 11 and 12/12: the sensor points 3 to 6.5
+#                         degrees further down than its joints say and the floor is 2.5 to 3.5 cm
+#                         further off, both steady within a run and different between runs, which
+#                         is why no fixed offset suited. Replayed through the gate it stops as
+#                         often as the plane at 2.5 cm (tilted head: 13 and 20 times against 15
+#                         and 20, the offset 60 and 44; head as usual: 68 against 69, the offset
+#                         66) and has the 6 cm thing from 0.6 m off as the plane does. It judges a
+#                         frame only once it has both measures and while the head IMU is heard
+#                         from; autod logs what it measures every 30 s ("the floor as measured").
+#                         The mount is this robot's, from the same recordings:
+#                         scripts/policy/head_imu_mount.py. To go back to the plane alone, take
+#                         both arguments out
+#   --floor-plane-m 0.025 behind that, for a frame the derived rule has nothing to say about (no
+#                         head IMU): what is floor is judged by the plane each depth frame itself
+#                         shows, and a return within 0.45 m of the sensor that stands 2.5 cm out
+#                         of it is an obstacle (2 cm on the first run, 12/12/2026: keener than the
+#                         offset had been on a head that pointed as usual, 92 times inside the
+#                         stop distance replayed against 66; 2.5 cm 69). On trial from 12/12/2026
+#                         in place of --floor-offset-m 0.02
+#                         (09/12/2026: the floor read 2 cm low, so nothing under 5 to 6 cm was an
+#                         obstacle and it fell twice over a lip of about 5 cm). The offset suited a
+#                         head that points where its joints say; on the autonomy runs of
+#                         11/12/2026 the head really pointed 2 to 6 degrees further down, the same
+#                         floor read 0.6 cm low instead of 2.3, and 33 of 35 stops in four minutes
+#                         were the offset's. Replayed, the plane makes 6 of those 35 (no offset: 2)
+#                         and has a 6 cm thing on open floor inside the reaction distance from
+#                         0.6 m away, where the offset had nothing until 0.25 m. A frame with no
+#                         clean floor in it is judged by the margin alone. To go back:
+#                         --floor-offset-m 0.02 in place of this
 #   --status-socket       what the brain is about, for scripts/policy/map_view.py
 #   --speak               where the brain has a word for what is happening (the floor ending, lost,
 #                         a hand on its head), ask sayd for one of that occasion's phrases; while
@@ -271,6 +306,10 @@ fi
 if [[ -n "$AUTOD_ARGS" && " ${DAEMONS[*]} " == *" autod "* ]]; then
   grep -q 'status_socket' "${MICRODUCK_DIR}/autod/src/main.rs" \
     || die "this autod has no --status-socket; push with AUTOD_ARGS= for upstream's brain"
+  [[ "$AUTOD_ARGS" != *--floor-plane-m* ]] || grep -q 'floor_plane_m' "${MICRODUCK_DIR}/autod/src/main.rs" \
+    || die "this autod has no --floor-plane-m; push with AUTOD_ARGS set without it"
+  [[ "$AUTOD_ARGS" != *--floor-derived-m* ]] || grep -q 'floor_derived_m' "${MICRODUCK_DIR}/autod/src/main.rs" \
+    || die "this autod has no --floor-derived-m; push with AUTOD_ARGS set without it"
   [[ "$AUTOD_ARGS" != *--speak* ]] || grep -q 'say_socket' "${MICRODUCK_DIR}/autod/src/main.rs" \
     || die "this autod has no --speak; push with AUTOD_ARGS set without it"
   [[ "$AUTOD_ARGS" != *--see* ]] || grep -q 'media_socket' "${MICRODUCK_DIR}/autod/src/main.rs" \

@@ -982,3 +982,139 @@ minutes on its own from where it sat (`couch1-auto-20261209-193242`):
   (`maploc/src/keyframe.rs`, `grid.rs`) and the replays above.
 - Bearing away from a stair edge at 0.8 rad/s has still not run in a walk: each of the three
   times the duck has met the edge since, it was turning.
+
+## 21. A head that sits lower than its joints say (11 to 12/12/2026)
+
+With the walk policy softJ on trial (`policy-testing.md` section 16) the duck on its own was "seeing a lot of obstacles that are not there". It was not the policy: back to back on one pack, softJ and nohopF were stopped 10.0 and 7.6 times a minute. It was the gate's floor offset of section 20, under a head that does not point where its joints say.
+
+**What was measured.**
+
+- Replaying those runs with and without `--floor-offset-m 0.02`: 26 of 48 obstacle stops of softJ's first run happen only with the offset, and 33 of 35 and 17 of 20 in the pair. Of those, 24 and 15 were early stops in front of something real and 9 and 2 had nothing ahead at all.
+- Walked by hand over a metre of bare floor, the same robot showed no phantom under any rule: the floor read 23 mm low, as when the offset was sized. In the runs on its own the floor read 17 mm higher and 1 to 2° steeper.
+- The head board's IMU (a BMI088, switched on for this: `[head_imu]` in `robotd.toml`, recorded by `map_record.py` into `head_imu.jsonl`) says why. At rest the head sits further down than the joint chain puts it, by a different amount each time the robot is switched on: 2.1 to 6.9° over seven recordings. The joints read the same throughout. Heat was ruled out (the run with the head board hottest had one of the smallest tilts); what sets it is not known.
+- So the fixed 2 cm stood for two numbers, a tilt and a distance, and the tilt moves.
+
+**Three rules tried in its place.** Each was scored by replay through the real gate (`obstacle_replay.rs`) on the same recordings, as times inside the stop distance while walking.
+
+| Rule | What it does | Result |
+|---|---|---|
+| Vertical faces only (a prototype) | The offset's extra returns count only where the surface rises 25° or more from the zone below | Rejected: at 8 by 8 zones a 4 cm thing is one zone tall, and the floor's own returns slope 21 to 27° by selection |
+| The frame's own plane, autod `--floor-plane-m 0.025` | A plane is fitted to each frame's floor returns; a return within 0.45 m that stands 2.5 cm out of it is an obstacle | Quiet where the head is tilted. About a quarter of frames have no clean plane and fall back to the joints, which is where its false stops come from |
+| The kinematics corrected, autod `--floor-derived-m 0.035` with `--head-imu-mount` | Up, to the depth sensor, from the head IMU against the trunk IMU and the joints; the floor's distance from the sensor's own floor returns | The quietest in both head conditions |
+
+The derived rule gives true heights, so its threshold is set by the floor's own noise. Walking, the whole floor's reading moves together from frame to frame (the middle of the band by 9 mm at 0.1 to 0.3 m, 17 mm at 0.3 to 0.5 m). The head IMU is steady in about 5 % of walking frames and explains almost none of that, so the rule takes the floor's distance from the frame itself whenever that is within 3 cm of the slow measure.
+
+| Recording | No floor rule | Offset 0.02 | Plane 0.025 | Derived 0.035 |
+|---|---|---|---|---|
+| On its own, head 4.4° down (11.9 min) | 51 | 75 | 65 | 59 |
+| On its own, head 6.9° down (9.2 min) | 88 | 125 | 83 | 52 |
+| On its own, head 2.9° down (10.9 min) | 49 | 66 | 69 | 68 |
+| The pair, softJ and nohopF | 19, 22 | 60, 44 | 15, 20 | 13, 20 |
+| Clear floor, by hand | 4 | 8 | 9 | 11 |
+| A thing about 6 cm high, by hand | 0 | 6 | 7 | 13 |
+
+The 6 cm thing is inside the reaction distance from 0.6 m under the plane and the derived rule alike; the offset had it only inside 0.25 m.
+
+**Live.**
+
+| Run (softJ, a fresh map each, 12/12) | Rule | Head further down | Obstacle stops a minute | Median walk between stops | Falls |
+|---|---|---|---|---|---|
+| 00:29, 10.9 min | Plane 0.02 | 2.9° | 4.8 | 0.81 m | 1, not explained |
+| 01:24, 11.9 min | Derived 0.035, plane 0.025 behind it | 4.4° | 2.7 | 1.04 m | 1 |
+| 11:05, 9.2 min | Plane 0.025 | 6.9° | 4.4 | 0.62 m | 0 |
+
+The head was at a different tilt in each, so the live rows are not like for like; the replay table is. The fall in the derived run: the duck stopped with something 5 cm from its beak, turned away, walked off turning and went over sideways 2.4 s later. The derived rule had the thing 0.4 s before the plain gate; the plane would have had it 0.8 s before that.
+
+**The mount.** `scripts/policy/head_imu_mount.py` solves the head IMU's axes in the depth sensor's from recordings: at rest over open floor, the floor plane's normal by the sensor against up by the IMU, fitted as a rotation. Dukki's is `0.09076,0.00183,0.99583,0.00917` (w, x, y, z; the IMU is mounted upside down), 0.9° median residual over five recordings. It is poorly pinned about the vertical, because the head hardly rolls or pitches in a walk.
+
+**On the robot:** autod `--floor-derived-m 0.035 --head-imu-mount=0.09076,0.00183,0.99583,0.00917 --floor-plane-m 0.025` (`push-daemons.sh`), the offset at 0. The rules themselves and their arguments are in microduck `docs/design/autonomous.md` section 7.
+
+**Open.**
+
+- Nothing 3 to 4 cm high has been recorded. That is where the plane and the derived rule would differ, and where the fall happened.
+- A recording with the head swept in pitch and roll, to pin the mount.
+- Why the head sits low, and by a different amount each time.
+- The mapper still takes the head from the joints. Section 22 looked at whether that hurts the map: it does not.
+
+## 22. Odometry that reads long, and a heading the map could not take back (12/12/2026)
+
+"Sometimes the odometry isn't quite right, and the map shows walls in offset places." mapd corrects the robot's place against the map only at a stop, and only when the stop's scan fits (30 % of it on known walls) and the correction asked for is within 10 cm plus 10 cm a metre walked since the last one believed, and 5°. A stop that is refused is drawn where odometry had the robot. So the question was what makes stops ask for more than that.
+
+### 22.1 Not the head tilt
+
+Replays from an empty map (`maploc` `replay.rs`, Dukki's settings) with the mapper's pitch allowance at its 3° and at more:
+
+| `project.pitch_offset_rad` | New-place stops believed, run of 11:05 (of 27) | Run of 01:24 (of 20) |
+|---|---|---|
+| 3° (as it is) | 18 | 12 |
+| 4.5° | 11 | 8 |
+| 6° | 12 | 10 |
+| 7.5° | 8 | 7 |
+
+About 1 % of the cells a stop marks as obstacle are walked through in the next 30 s at any of them, so no floor is being drawn as wall. A 7° tilt moves a wall row by 2 % at most. The 3° stays.
+
+### 22.2 The walk policy
+
+The same replays, by walk policy:
+
+| | softJ (5 runs) | nohopF (6 runs) |
+|---|---|---|
+| New-place stops believed | 62 of 88 (70 %) | 108 of 138 (78 %) |
+| Correction of a believed stop, median | 13.5 cm | 5.6 cm |
+| A hop on the map against the same hop by odometry | 12.9 % shorter | 1.4 % shorter |
+| Position error over a hop, median | 13.4 cm | 5.6 cm |
+
+Every softJ run had its hops 8 to 22 % short. The map is built partly from odometry, so this overstates it; two measures that do not use the map:
+
+- **Things straight ahead.** Over stretches of straight walking at something standing, how fast the depth sensor has it coming against how fast odometry says the robot goes: softJ's odometry reads 10.2 % long (90 %: 6.3 to 15.6, 11 stretches), nohopF's 5.3 % (2.4 to 8.0, 26 stretches).
+- **A wall walk.** `scripts/policy/wall_walk.py` levels the head at a wall about 2 m off (`robot.look`, then `robot.head` resent so the idle look-around does not take the head), reads the wall standing, walks at it holding the heading, stops when it reads 0.65 m and reads again. `--measure` only reads.
+
+| Wall walk, 0.35 command | softJ 19492 | nohopF 18493 |
+|---|---|---|
+| Wall, start to end | 1.867 to 0.526 m | 1.845 to 0.529 m |
+| The robot went | 1.340 m | 1.316 m |
+| Odometry | 1.463 m | 1.381 m |
+| Odometry reads long by | 9.2 % | 4.9 % |
+| Speed by odometry | 0.27 m/s | 0.24 m/s |
+
+One walk each, and the sensor's returns scatter by 3 cm at the far end, so each is good to about 2 points. Against a tape the sensor read 0.449 m for 0.44 and 1.82 m for 1.79, which is the span 1 to 2 % long: the 5 % the two share is the odometry's, not the sensor's, and the figures above are if anything 1 to 2 points low. nohopF has never had a taped walk: on 06/12 five walls put it within a few per cent either way at pad speeds (section 13). In simulation nohopF reads within 2 % and softJ 2 % short. Why the robot differs, and whether the error grows with speed, is not known.
+
+### 22.3 A forward scale
+
+`odom_cal.forward_scale` (the robot goes this many times the forward distance odometry says) in the replays: softJ's position error over a hop goes from 13.4 cm at 1.0 to 8.6 at 0.9, 7.0 at 0.87 and 5.5 at 0.84; nohopF's is 5.6 cm at 1.0 and at 0.95, and 7.3 at 0.9.
+
+A run on its own with softJ and 0.9 on the robot (12:04, 10.2 min, a fresh map, no fall), and its recording replayed both ways:
+
+| The same recording | Scale 0.9 | Scale 1.0 |
+|---|---|---|
+| New-place stops believed, of 24 | 18 | 15 |
+| Correction of a believed stop, median | 9.5 cm | 20.6 cm |
+| Position error over a hop, median | 10.1 cm | 18.0 cm |
+| The same as a share of the hop | 8 % | 16 % |
+
+8 % of the hop is nohopF's level (9 %). The map still has the hops 3 % shorter than the scaled odometry, so 0.87 would sit nearer the middle.
+
+### 22.4 What spoiled the second half of that run
+
+For its first 20 stops the live map and the replay agree to 3 cm. Then (12:10:29) the mapper believed a weak fit, 44 % of the scan on known walls, that turned its heading 5° left: exactly the limit. The next three stops fitted well (62 to 67 %) and each asked for 7 to 12° back to the right, over the limit, so each was refused and drawn at the wrong heading. In the last five minutes 11 of 18 stops were believed, and 6 of the 7 refused were refused for the turn. The live map ended 0.3 to 1.0 m and 11 to 16° from the replay, which had not believed that one fit and never again met a stop asking for more than 5°.
+
+So one doubtful match at the limit is enough, because the same limit then keeps the map from taking it back. Replays of all twelve runs with the limit (`track_max_correction_rad`) wider:
+
+| Heading limit | softJ at 0.9: believed | hop error | nohopF at 1.0: believed | hop error |
+|---|---|---|---|---|
+| 5° (as it is) | 70 % | 9.0 cm | 78 % | 5.6 cm |
+| 8° | 77 % | 8.9 cm | 79 % | 6.4 cm |
+| 12° | 79 % | 8.9 cm | 86 % | 7.2 cm |
+
+More stops believed is not the same as more stops right, and there is no ground truth in any of this. Not changed.
+
+Over that run odometry's heading drifted against the map by about 2° a minute, in step with time and not with how far the robot had turned; over the other runs it is 0 to 2° a minute with no pattern. The mapper takes that up a degree or two a stop.
+
+### 22.5 On the robot, and open
+
+mapd runs with `odom_cal.forward_scale=0.9` while softJ is the walk policy (`push-daemons.sh` `MAPD_SET`); with nohopF it comes out again.
+
+- The heading limit at 8°, and the scale at 0.87, on the robot.
+- The robot's journal is capped at 20 MB and had lost the first five minutes of a ten-minute run's logs by its end: copy the logs during a long run, or raise the cap.
+- Why softJ's odometry reads long on the robot: a stance foot that slips, or which foot the odometry holds to as the other lands softly. A taped walk at several speeds, both policies.
+- Not tried, and outside what the mapper does now: heading from the house's own right angles (the wall directions in one stop's scan give the heading to within a quarter turn, with no drift); placing the last few stops together, so that three good fits outvote one weak one; not drawing a refused stop; the forward scale and the gyro's drift as unknowns the map solves for; printed tags on the walls, read by the camera, as the ground truth all of this lacks.
