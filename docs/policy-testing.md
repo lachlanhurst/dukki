@@ -2,7 +2,7 @@
 
 The first runs of a trained policy on the assembled Dukki, 21 and 22/11/2026: what was tested, what was measured, and what each finding means for the robot's settings and for training. The walk policy at zero command is also what the robot stands with, so most of the tests are stands.
 
-From 12/12/2026 the walk slot holds softJ 19492, nohopF 18493 fine-tuned to put its feet down softly (section 16), with nohopF kept beside it as the way back. From 06/12/2026 the walk slot held nohopF 18493 on trial: run D 15995 fine-tuned not to hop from foot to foot, so that robotd's odometry stops reading short (section 14.13). Before it, and still the reference, the robot ran the walk policy run D 15995 (run `2026-12-01_02-59-22_dukki-walk-freshD-s4`, microduck_rl `dukki-j288`; section 14.6) for walking and for standing still, with robotd's leg filter at 0.84 and head filter at 0.5, the IMU median off and kd 0.07 (section 2). The stand-up policy softer 10750 is kept for getting up after a fall only (robotd's `policy.stand_only_to_get_up`, section 13; the policy itself, section 14.8). It stands still after stopping on carpet and on a hard floor, gets itself up and hands back to the walk policy, and sits and stands on the sit-stand policy still50 11749 (sections 9 and 14.10). Why the robot is more restless than the simulation, and why its falls lean backwards, are still open (section 15). Sections 3 to 12 trace how it got here, from 21/11/2026; section 13 is the shake after stopping, 26/11/2026; section 14 is left against right, stiffer joints and a policy that sees its joints' recent history, 28 to 29/11/2026, then joint friction under load, run D on the robot, a softer get-up and sit-stand rise trained at the robot's friction, 30/11 to 02/12/2026, then a sit-stand that shuffles less, a higher jump and faster walking, 02 to 04/12/2026.
+From 19/12/2026 the walk slot holds bodyA 20991 on trial: softJ 19492 taught to lean its body when asked while it stands, and softJ in every other measure (section 17). From 12/12/2026 the walk slot held softJ 19492, nohopF 18493 fine-tuned to put its feet down softly (section 16), with nohopF kept beside it as the way back. From 06/12/2026 the walk slot held nohopF 18493 on trial: run D 15995 fine-tuned not to hop from foot to foot, so that robotd's odometry stops reading short (section 14.13). Before it, and still the reference, the robot ran the walk policy run D 15995 (run `2026-12-01_02-59-22_dukki-walk-freshD-s4`, microduck_rl `dukki-j288`; section 14.6) for walking and for standing still, with robotd's leg filter at 0.84 and head filter at 0.5, the IMU median off and kd 0.07 (section 2). The stand-up policy softer 10750 is kept for getting up after a fall only (robotd's `policy.stand_only_to_get_up`, section 13; the policy itself, section 14.8). It stands still after stopping on carpet and on a hard floor, gets itself up and hands back to the walk policy, and sits and stands on the sit-stand policy still50 11749 (sections 9 and 14.10). Why the robot is more restless than the simulation, and why its falls lean backwards, are still open (section 15). Sections 3 to 12 trace how it got here, from 21/11/2026; section 13 is the shake after stopping, 26/11/2026; section 14 is left against right, stiffer joints and a policy that sees its joints' recent history, 28 to 29/11/2026, then joint friction under load, run D on the robot, a softer get-up and sit-stand rise trained at the robot's friction, 30/11 to 02/12/2026, then a sit-stand that shuffles less, a higher jump and faster walking, 02 to 04/12/2026.
 
 ## 1. Setup and tools
 
@@ -781,3 +781,194 @@ softJ's right turns and sidesteps are about a tenth weaker than nohopF's. The ex
 Not done: pushes by hand against nohopF, standing still after a stop on carpet, a measure of the sound (the head's microphone could give one), and a taped walk at slow speed. The training code for both attempts is on the training host and was not yet committed when this was written.
 
 To go back to nohopF: swap the two walk lines in `scripts/policy/robotd.toml` (or `robotctl policy load walk` with nohopF's file) and take `odom_cal.forward_scale` out of mapd's settings.
+
+## 17. A body that moves when it talks, 19/12/2026
+
+The duck talks while it stands, and its beak and head move with the words. The aim was for the body to shift under them, more slowly. bodyB 20991 is in the robot's walk slot on trial from 20:30 on 19/12/2026 (bodyA 20991 for the three quarters of an hour before it), with the robotd and `sayd` that go with it. As it stood on the robot at the end of the evening the body leans, crouches and rises in time with the phrases and the head is held about level meanwhile (section 17.7). The user found that in time with the words but mechanical; section 17.8 is the answer to that, on the robot from 20/12/2026 and to the user's eye "ok".
+
+### 17.1 What the walk policy did with a body command
+
+The policy's observation has always carried a body command beside the velocity and the head: trunk height, roll and pitch as offsets from how it stands. robotd fills it from `robot.pose`. The walk recipe draws that command small (5 mm, 3°) and pays nothing for following it, and softJ 19492 does not answer it at all: 0 mm and 0.0° for any command (`runs/body_probe.py` on the training host, which asks standing robots for a pose at the robot's settings and measures the trunk). So nothing had to change in the observation or in robotd's layout; the policy had to be taught.
+
+### 17.2 The fine-tune
+
+In microduck_rl on the training host, `DUKKI_BODY_POSE` (`tasks/dukki.py`, item 24), which is Pollen's velstand body control brought to Dukki's walk task:
+
+| Addition | Why |
+|---|---|
+| The command is drawn only for robots told to stand, and is exactly zero while walking | That is what the robot sends: a pose is for standing |
+| `body_pose_tracking` pays for the trunk's height, roll and pitch; `upright` is measured against the commanded tilt; the leg posture term is loosened while a pose is asked | Otherwise a commanded tilt is taxed by the terms that hold the robot level and at home |
+| 35 % more of the command draws are standing | The recipe's turn, slow and fast buckets leave about 6 % of robots standing, and the pose is learnt nowhere else |
+| softJ held everywhere else: every action tied to a frozen softJ while walking and while standing with no pose (`tasks/head_anchor_ppo.py`, a fourth value for walking) | So that the walk, the standing posture, the head and the odometry are softJ's, and only the answer to a pose is new |
+| A term of its own for the height, twice as wide (second run only) | The first run followed roll and pitch and did not crouch at all: a tilt is paid twice and one hip joint makes it, a crouch is paid by a third of one term and takes hips, knees and ankles together |
+
+Two runs, each 1,500 iterations from softJ 19492: bodyA without the height term and bodyB with it. In the robot-like simulation, standing, for a pose asked and held (16 robots a pose):
+
+| | softJ 19492 | bodyA 20991 | bodyB 20991 |
+|---|---|---|---|
+| Roll reached for 5° and 8° asked | 0° | 3.2 to 4.1°, 5.8 to 6.1° | 3.6 to 4.0°, 5.1 to 6.5° |
+| Pitch reached for 5° and 8° asked | 0° | 3.7 to 4.0°, 6.5 to 6.9° | 3.6 to 3.8°, 6.0 to 6.4° |
+| Crouch reached for 10 and 20 mm asked | 0 mm | 0 mm | 4.3 mm, 16.5 mm |
+| Rise reached for 5 mm asked | 0 mm | 0 mm | 0.5 mm |
+| Share of the pose reached after 1 s | | 0.77 to 0.96 | 0.77 to 0.96 |
+| A slow rock of 5° at 0.2 Hz: share followed, lag | | roll 0.62, 0.45 s; pitch 0.75, 0.27 s | roll 0.68, 0.43 s; pitch 0.75, 0.28 s |
+| Steps taken to pose, falls | | none, none | none, none |
+
+The head stays nearly level in the world while the trunk pitches: the neck turns against a lean back (14° for 7° of trunk pitch) and the head's attitude moves 3° or less under bodyA, up to 6° under bodyB. That is softJ's own habit of answering the trunk with the head, and it reads as a bird's.
+
+What must not have moved did not, against softJ on the same evaluations:
+
+| | softJ 19492 | bodyA 20991 | bodyB 20991 |
+|---|---|---|---|
+| Landing speed, m/s | 0.189 | 0.187 | 0.190 |
+| Speed reached at a 0.5 command, m/s | 0.387 | 0.385 | 0.386 |
+| Odometry | −2.1 to −2.6 % | −2.0 to −2.6 % | −2.0 to −2.4 % |
+| Neck target standing | +12.8° | +12.7° | +12.8° |
+| Falls to one kick, of 864 | 35 | 51 | 39 |
+| The same with four times the robots, of 3,456 | 161 | 148 | 155 |
+| Falls on rough ground, hard and soft, of 600 each | 21, 160 | 27, 149 | 23, 162 |
+
+**The kick table of 864 scatters more than was thought.** bodyA's checkpoints read 36, 46 and 51 of 864 against softJ's 35, which looked like a loss growing with training. With 96 robots a cell in place of 24 and another seed the three policies are level (161, 148, 155 of 3,456). A difference of fifteen falls in the small table is within its scatter, which bears on earlier judgements made from it (softA's 51 against 36, section 16).
+
+Two small costs. Both runs start a left turn on the spot a little less readily at the edge of its dead zone: at 0.4 and 0.6 rad/s, 16 and 20 robots of 24 turn under bodyA and 15 and 20 under bodyB, where 19 and 23 did under softJ (the right turn and the rest of the sweep are level, mean change in the share of the command reached −0.003 and −0.009). And **a crouch costs balance while it is held**: kicked at 0.7 m/s, bodyB falls 4 times in 96 standing straight, 11 in 96 asked for 10 mm of crouch and 25 in 96 asked for 20 mm; at 0.5 m/s there is no difference (0 to 3 in 96). A tilt costs nothing: kicked at 0.7 m/s while tilted, bodyA falls 61 times in 1,584 and bodyB 95, where softJ, which does not tilt, falls 83.
+
+**bodyA 20991 is the candidate:** it tilts, it is softJ in every other measure, and it has nothing to lose to a crouch. bodyB 20991 is the one to take if the body should bob as well, and it is the one the robot ended the day with (section 17.5). The exported networks are `policies/dukki_walk_bodyA_20991.onnx` and `dukki_walk_bodyB_20991.onnx`.
+
+### 17.3 The robot's side
+
+- **robotd** (microduck `dukki-llm`) takes a notification of Dukki's own, `dukki.bodySway`, and adds it to the walk policy's body command while the robot stands in place (`speech-setup.md` section 3). It does not use `robot.pose`: that stops a walk, stays until it is taken back, and on a robot with a stand slot hands the standing to that network, which on Dukki only gets the robot up (section 13). With `stand_only_to_get_up` the walk policy keeps the standing, so the pose reaches the network that was trained for it.
+- **`sayd`** moves the body while a sentence is said (`--body-roll`, `--body-pitch`, `--body-z`) and raises the head meanwhile (`--body-head-lift`). `push-daemons.sh` runs it asking 8° of roll, 8° of pitch, a 20 mm crouch and 0.40 rad of head lift (sections 17.4 to 17.7 for how it came to those from the 5.7° and 5.2° and no crouch it started with).
+- With softJ in the walk slot both can be installed and nothing moves, since softJ ignores the command.
+
+On the robot from 19:45 on 19/12/2026: `robotd` and `sayd` pushed, bodyA 20991 in the walk slot (`scripts/policy/robotd.toml`), softJ's line beside it as the way back and `/var/lib/robot/robotd.toml.softJ19492-before-bodyA-20261219` the settings as they were. From 20:30 bodyB 20991 in its place, with `robotd.toml.bodyA20991-before-bodyB-20261219` beside the first backup. mapd's forward scale stays as it is, the walk being softJ's.
+
+### 17.4 On the robot, 19/12/2026
+
+The first try showed nothing: the user watched him say a sentence standing and saw no body movement. `sayd` was sending the sway and robotd accepting it; what was asked was too little for too short a time. A 1.8 s sentence asked for 5° at its peak for about half a second, eased in and out inside the sentence, and a sentence said as it is made lost its pose when its first part ended.
+
+A lean test settled what the robot itself does (`scripts/policy/body_test.py`: it asks robotd for a lean with `dukki.bodySway`, holds it, and reads the trunk from `robot.state`). Standing on a hard floor, 8° asked and held 3.5 s each way:
+
+| Asked | Trunk moved | Half of it after | Nine tenths after | Left behind when released |
+|---|---|---|---|---|
+| Roll +8° | +2.8° | 0.28 s | 0.96 s | +1.9° |
+| Roll −8° | −5.5° (from +2.2° to −3.2°) | 0.24 s | 0.48 s | −2.4° from where he first stood |
+| Pitch +8° | +7.2° | 0.18 s | 0.60 s | +1.5° |
+| Pitch −8° | −7.1° | 0.20 s | 0.52 s | −2.2° |
+
+- **Forward and back he follows better than the simulation** (nine tenths against three quarters) and as fast.
+- **To a side he gives about 3° either way of the 8° asked,** less than half of the simulation's 6°. The hip roll targets move 8 to 10° and the joints 3°: the joint sits a long way from its target under the robot's weight, as it does standing (section 14).
+- **He does not come all the way back.** With the command at zero the policy is softJ again, which stands contentedly 2° off, and the joints' friction holds him there. The next lean starts from where the last one left him.
+- No steps (odometry moved 5 mm at most), no falls, and standing between leans the gyro is as quiet as before them.
+
+`sayd` was changed to match (microduck `dukki-llm`): the pose eases in over 0.6 s and is held until the sentence ends, robotd brings the body back, the lesser axis gets half the lean, and the sizes are 0.14 and 0.12 rad. Three sentences said standing then gave a roll of −2.2°, a roll of +3.5° with +3° of pitch, and a pitch of +2.8°, each held for the sentence, with 3 mm of odometry.
+
+The user's verdict on that: still too little; more pitch, and the bob as well, the balance lost to a crouch being lost only while he is down.
+
+### 17.5 bodyB and the crouch, 19/12/2026
+
+bodyB 20991 went into the walk slot at 20:30 and `sayd` was given the full 0.14 rad of pitch and a 20 mm crouch. Measured standing on the hard floor (`body_test.py ... 0.02` holds a crouch with the lean; `release_test.py` in the session's scratch files lets go of one two ways):
+
+| Asked | What the robot did |
+|---|---|
+| 20 mm down | 13 mm, in about 1 s; up again in about 0.5 s |
+| 10 mm down | nothing |
+| 20 mm down with 8° forward | 13 mm and +9.3° |
+| Crouch and a lean back let go together | feet moved 31 to 43 mm, 3 times of 3 |
+| The lean let go first, the height after it | feet moved 3 to 7 mm, 3 times of 3 |
+
+- **The crouch is all or nothing.** The simulation gave 4 mm for 10 asked; the robot gives none, so a crouch scaled down for a short sentence disappeared. `sayd` asks the full depth or no crouch.
+- **Rising and straightening at once throws him.** A sentence that ended crouched and leaning made him rock 8° either way when robotd took the pose back, and once hop 5 cm (82 mm of odometry). `sayd` now takes its own pose back after the last word, on a thread of its own: the lean over 0.7 s, the height from 0.5 s to 1.4 s (`sway::settle`).
+- A bob inside the sentence at a fixed rate (0.45 Hz, then 0.27 Hz) did not show: the robot takes a second to go down and was asked up again before it got there.
+
+With one pose held a sentence and bodyB, two sentences gave 5 to 10° of pitch and an 11 to 13 mm crouch. The user's verdict: the head ends up leaning a long way forward, which does not help his balance and has him staring at the floor as he talks; and the body is stiff.
+
+### 17.6 The head, 19/12/2026
+
+The simulation's head stays nearly level while the trunk pitches (section 17.2). The robot's does not, and it starts from further down. Read from the depth sensor's frame in `robot.state` (the angle it looks down by; at rest 20 to 27°, with the head itself about 13° below level):
+
+| | Head against where it stood |
+|---|---|
+| Trunk leant 8° forward | 4° further down |
+| Trunk leant 5° back | 12° further down, and it stays there after the lean |
+| The idle look-around alone | dips about 10° at times |
+| `robot.head` head pitch −0.2 rad | 8.3° up, in 0.5 s |
+| `robot.head` head pitch +0.2 rad | 13° down |
+| `robot.head` neck pitch, either way | nothing |
+
+- **A lean back was dropped.** It tips the head down three times as far as a lean forward and leaves it there. The body leans forward and to the sides only.
+- **A loop that held the head where it pointed hunted.** robotd integrated the head's attitude error into the head pitch command (gain 2). The head pitch joint sticks for several degrees of command and then jumps, so the loop wound up, overshot and came back. It was taken out again the same evening.
+- **What replaced it is a plain offset.** `dukki.bodySway` carries `head`, a head pitch offset in radians (robotd keeps it within 0.45 and eases it with the pose); `sayd --body-head-lift` asks a fixed lift for the length of the sentence and half the body's forward lean on top. robotd also stops the idle look-around while a body sway is live, since its own nods were part of what was seen.
+- At 0.15 rad the user still found the head too far down ("pretty level when speaking"); at 0.30 it rose 4 to 13°, and at 0.40 14 to 22°, which is about level from where it rests (section 17.7).
+
+### 17.7 In time with the voice, 19/12/2026
+
+A pose held for a sentence read as stiff, and beats on a fixed clock as slow and unrelated to what was said. The body now takes its beats from the voice, the same envelope that opens the beak (`say/src/sway.rs`, `BodySway`):
+
+| | |
+|---|---|
+| A beat falls | when the voice comes back after 0.1 s of quiet (a phrase starting), or on a loud syllable once 0.8 s have gone since the last; never within 0.45 s of the last, and after 1.4 s with no cue |
+| Each beat | leans to the other side (0.6 to 1 of the roll asked) and draws a new forward lean: 0.4 to 1 of the pitch while down, 0 to 0.7 while up |
+| The crouch | changes on a beat, at most every 0.9 s, full depth or none; going down takes 0.35 s, coming up waits 0.2 s for the lean and takes 0.4 s |
+| A shift | 0.35 s; robotd eases what it is sent with a time constant of 0.1 s (it was 0.2 s) |
+| A sentence under a second | asks less of everything in proportion, so its crouch does not show on the robot |
+| After the last word | the lean back over 0.7 s, the height from 0.5 s to 1.4 s |
+
+Two sentences said standing on the hard floor, twice, read every 0.5 s (`say_record.py` in the session's scratch files):
+
+| | Head lift 0.30 | Head lift 0.40 |
+|---|---|---|
+| Roll | −8° to +4° | −7° to +6.5° |
+| Forward lean | +2° to +8.5° | +2° to +9.7° |
+| Crouch | to 18.5 mm | to 15.8 mm |
+| Head while he talks, against where it started | 4 to 13° up | 14 to 22° up |
+| Head a second after the sentence | 4° down, then 11 to 14° down as the look-around came back | 2° up |
+| Feet moved over the two sentences | 8 mm | 24 mm |
+
+No steps to speak of and no falls. The crouch goes deeper in a sentence than it did held (13 mm): the lean forward comes with it.
+
+The user's verdict on the second of those: it goes with the words now; the head wants to be up a little more; the bob could be halved; and there is still something mechanical in how he takes up his positions.
+
+### 17.8 A stroke and not a position, 19/12/2026
+
+Each beat had been a glide of 0.35 s from a standstill to a standstill, roll, lean and height together, then a hold until the next beat, and every beat went to the other foot. What was changed in `sayd` (`say/src/sway.rs`), and on the robot from 20/12/2026:
+
+| | Before | Now |
+|---|---|---|
+| How the body gets to a pose | a glide of fixed length, from rest to rest | each axis a weight on a spring: quick to start, soft to arrive, and carrying its speed from one beat into the next; what the spring is pulled towards is itself eased over 0.06 s, so the speed has no corner |
+| The three axes | start and stop as one | the roll is the quickest (1.4 Hz, a little past its mark and back), the lean forward behind it (1.1 Hz), the height last (1.0 Hz, never past) |
+| Between beats | held | the stroke lets go: the roll eases back to half of what was asked (time constant 0.6 s), the lean forward to 0.7 (0.9 s), and both wander a tenth of their size on two slow waves, so nothing is ever still |
+| Which foot | the other one, every beat | a new phrase moves the weight to the other foot; a loud syllable inside a phrase leans again on the same foot, two beats on a foot at the most |
+| The crouch | 20 mm asked (13 to 18 on the robot) | 15 mm asked, which gives 6 to 9 |
+| After the last word | a glide back, the lean over 0.7 s and the height from 0.5 s | the same springs let go: the lean first, and the height no sooner than 0.5 s and not until the lean is under 2°, 1.8 s in all |
+| The head | 0.40 rad up, robotd's limit 0.45 | 0.52 rad up, robotd's limit 0.7 (the walk network was trained with head pitch commands to 1.1) |
+
+On the robot, 20/12/2026, the same two sentences said twice on the hard floor, against the last build of the night before:
+
+| | 19/12 (head lift 0.40) | 20/12, first time | 20/12, second time |
+|---|---|---|---|
+| Roll | −7° to +6.5° | −5.2° to +4.6° | −5.6° to +4.5° |
+| Forward lean | +2° to +9.7° | +1.5° to +6.3° | +1.5° to +7.9° |
+| Crouch | to 15.8 mm | 6.4 to 9.3 mm | 6.1 to 8.7 mm |
+| Where the head looked when he began (depth sensor's frame, down) | 27° | 14.8° | 32.1° |
+| Head while he talks, against that | 14 to 22° up | 13 to 20° up | 32 to 40° up |
+| So the sensor's frame while he talks looks | 5 to 13° down | 2° down to 5° up | level to 7° up |
+| Feet moved over the two sentences | 24 mm | 4 mm | 1 mm |
+
+- **The head goes to one place, wherever it was.** The idle look-around had left it 15° down before one run and 32° down before the other; talking, it is level or a little above in both, because robotd drops the look-around's offset while the body sways. From a head left low that is a swing of 30° and more in the sentence's first half second.
+- **The leans peak lower than they did,** each one letting go after it arrives where it used to be held.
+- **The feet stay put:** 4 mm and 1 mm against 24.
+- After a sentence the head is back within a second, to wherever the look-around next puts it.
+
+The user on it: "this seems ok".
+
+Behind this are the habits of drawn animation and of people talking: a movement that eases out of one pose and into the next and goes a little past before it settles, parts of the body that do not all arrive together, a hold that keeps moving, and posture shifts that fall where a new stretch of talk begins with smaller accents on the stressed words between.
+
+Open:
+
+- The head's swing up from a low look at the start of a sentence (30° and more in half a second) has not been remarked on; it could be eased in more slowly.
+- Not yet tried with bodyB and all this: standing still on carpet when nothing is said, pushes by hand while he talks and while he is down, the floor reading while he leans (the depth sensor moves with the head), an autonomy run, and the knees' heat with a crouch at every other beat (66 to 69 °C in the evening's tests).
+- To a side the robot still gives about 3° of 8 from rest; a wider roll would have to be trained in.
+- Each sentence's mood reaches the eye and not the body; `sayd` is given words only.
+
+To go back: softJ's or bodyA's line in `scripts/policy/robotd.toml`, or `sayd` run without the `--body-` arguments, which is a still body under any policy.
+

@@ -15,6 +15,10 @@
 #                                                    (robotctl autonomous on|off)
 #   scripts/compute/push-daemons.sh sayd             speech; run setup-speech.sh on the board for
 #                                                    the model and espeak-ng (docs/speech-setup.md)
+#   scripts/compute/push-daemons.sh thinkd sayd autod   the duck's words written by a language
+#                                                    model: run setup-llm.sh on the board and put
+#                                                    the model and its openers there first
+#                                                    (docs/llm-voice.md section 6)
 #   DRY_RUN=1 scripts/compute/push-daemons.sh        build and stage only
 #
 # Environment:
@@ -25,6 +29,18 @@
 #                  Default: the set docs/mapping-study.md arrived at. Empty: none, upstream's mapper.
 #   AUTOD_ARGS     arguments autod starts with. Default: what Dukki leaves out of upstream's brain and
 #                  asks of it (see below). Empty: none, upstream's brain.
+#   SAYD_ARGS      arguments sayd starts with. Default: the voice made on the four big cores at once
+#                  and kept loaded, which words written as they are said (thinkd) need, and a
+#                  sentence said from its first 0.6 s on while the rest is made (below). Empty:
+#                  none, sayd's own way (two small cores at the lowest priority, the network let
+#                  go of after 20 s, a sentence made whole before it is said), which is enough
+#                  for a duck that only says written phrases.
+#   THINKD_ARGS    arguments thinkd starts with. Default: --temperature 0.6, which the model
+#                  tuned without openers wants (below). Empty: none, its own defaults.
+#   PADD_ARGS      arguments padd starts with. Default: --home-autonomy, a tap of the pad's middle
+#                  button (PS on a PS4 pad) switches the duck on its own on and off, so a run can
+#                  start with no computer and no network (below). Empty: none, and that button
+#                  is upstream's flashlight, which Dukki does not have.
 #   TOF_QUALITY    1 (default) builds tofd with its `quality` feature: the VL53L8CX also reports each
 #                  range's sigma and signal, and tof.frame carries them (docs/mapping-study.md
 #                  section 17). 0 builds it as upstream does, distance and status only.
@@ -49,7 +65,10 @@ ROBOTD_FAKE="${ROBOTD_FAKE:-0}"
 CAMERA_ROTATE="${CAMERA_ROTATE:-0}"
 TOF_QUALITY="${TOF_QUALITY:-1}"
 MAPD_SET="${MAPD_SET-motion.enabled=true project.max_range_m=3.0 track_correction_per_m=0.10 track_max_correction_rad=0.14 motion.radius_m=0.35 keyframe.min_hits=2 min_hit_frac=0.3 reloc_apart_m=0.3 reloc_apart_rad=1.0 reloc_probation_stops=2 project.drop_m=0.12 project.tall_m=0.15 walked_straight=1.1 odom_cal.forward_scale=0.9 walk.enabled=true}"
-AUTOD_ARGS="${AUTOD_ARGS---no-body-pose --no-ball --no-laser --no-nap --survey-every-stop --lost-turn-rad 1.2 --turn-until-clear --plan-routes --react-m 0.35 --stop-m 0.10 --start-kick-s 0 --floor-like-mapper --hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50 --keen 0.6 --pace 0.9 --walk-turns --drop-m 0.40 --floor-derived-m 0.035 --head-imu-mount=0.09076,0.00183,0.99583,0.00917 --floor-plane-m 0.025 --status-socket /run/autod/status.sock --speak --talk 2 --muse-s 12 --see --see-hz 4 --see-looks 1 --see-score 0.55 --see-again-s 20 --see-gap-s 5}"
+AUTOD_ARGS="${AUTOD_ARGS---no-body-pose --no-ball --no-laser --no-nap --survey-every-stop --lost-turn-rad 1.2 --turn-until-clear --plan-routes --react-m 0.35 --stop-m 0.10 --start-kick-s 0 --floor-like-mapper --hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50 --keen 0.6 --pace 0.9 --walk-turns --drop-m 0.40 --floor-derived-m 0.035 --head-imu-mount=0.09076,0.00183,0.99583,0.00917 --floor-plane-m 0.025 --status-socket /run/autod/status.sock --speak --talk 2 --muse-s 12 --see --see-hz 4 --see-looks 1 --see-score 0.55 --see-again-s 20 --see-gap-s 5 --remember --greet --say-socket /run/thinkd/think.sock --fresh-map}"
+SAYD_ARGS="${SAYD_ARGS---make-cpus 4-7 --threads 4 --make-nice 5 --unload-after-s 3600 --words-only --first-part-s 0.6 --body-roll 0.14 --body-pitch 0.14 --body-z 0.015 --body-head-lift 0.52}"
+THINKD_ARGS="${THINKD_ARGS---temperature 0.6}"
+PADD_ARGS="${PADD_ARGS---home-autonomy}"
 TARGET=aarch64-unknown-linux-gnu
 DAEMONS=("$@")
 (( ${#DAEMONS[@]} )) || DAEMONS=(robotctl tofd)
@@ -72,6 +91,7 @@ package_of() {
     tofd)     echo tof ;;
     expressd) echo express ;;
     sayd)     echo say ;;
+    thinkd)   echo think ;;
     robotd|padd|mediad|mapd|autod) echo "$1" ;;
     *) die "unknown daemon ${1}" ;;
   esac
@@ -191,6 +211,101 @@ ExecStart=
 ExecStart=/opt/robot/daemon/current/bin/mapd${sets}
 EOF
 fi
+# sayd and thinkd, as Dukki runs them. A reply the language model writes is made into sound a
+# piece at a time while the model writes the next, so the voice has to be quick: all four big
+# cores, a priority that only just gives way (nice 5, not 19), and the network kept loaded (it
+# takes 2.6 s to load, which is longer than a reply takes to write). docs/llm-setup.md section 4
+# has the timings these come from, and the check that the control loop misses no ticks for it.
+#   --words-only          only the frames of a sentence with words in them are made, not the 0.7 s
+#                         of silence the network puts in front: 0.15 to 0.2 s sooner a piece, and it
+#                         starts on the word and not on a breath
+#   --first-part-s 0.6    a sentence that has to be made is said from its first 0.6 s on, the rest
+#                         made while that plays: the first word 1.25 s after a remark is asked
+#                         for, at the middle of 28, where it was 1.7 s (18/12/2026), with no
+#                         opener in front. On two big cores of its own, away from the model's
+#                         (--make-cpus 6-7 --threads 2), it was slower, 1.47 s
+#                         Both need the network's two halves beside it on the robot
+#                         (scripts/speech/push-voice-halves.sh); without them sayd makes every
+#                         sentence whole and says so in its log. docs/llm-voice.md section 9
+#   --body-roll 0.14 --body-pitch 0.14 --body-z 0.015
+#                         the body shifts its posture at the start of each phrase while the duck
+#                         stands and talks (19/12/2026): asked 8 degrees, which is all robotd passes
+#                         on, and a 15 mm crouch (20 mm gave 13 to 18 on the robot and was twice
+#                         what was wanted; 10 mm gives none, and 15 gives 6 to 9). Of a lean held, the robot gives nine
+#                         tenths forward and back and about 3 degrees of 8 to a side (lean test,
+#                         19/12/2026). The crouch comes and goes with the phrases, and wants bodyB 20991 in the walk slot:
+#                         bodyA leans and does not crouch, softJ 19492 ignores all three. The
+#                         first sizes (0.10, 0.09, no crouch, eased in and out inside the
+#                         sentence) could not be seen, nor the second (0.14, 0.12, no crouch)
+#                         well enough. A robot falls more to a hard shove while it is crouched
+#                         (policy-testing.md section 17). Each beat is a stroke on springs that
+#                         then lets go, not a pose taken up and held (section 17.8).
+#                         It needs this branch's robotd (dukki.bodySway).
+#   --body-head-lift 0.52
+#                         the head is raised to about level while the body moves (it stands
+#                         looking some 13 degrees down, and 0.2 rad of command moved it 8), and by half
+#                         of the body's lean forward on top: the walk network tips the head down
+#                         with the trunk, on a head that already looks down for the floor's sake,
+#                         and the duck talked staring at the floor (19/12/2026). robotd adds it
+#                         to the head's pitch command and stops the look-around meanwhile. A loop
+#                         that held the head where it pointed was tried first and hunted. 0.30
+#                         and 0.40 were still too low for the user; past 0.45 needs the robotd
+#                         that lets a body sway move the head by 0.7.
+#                         docs/speech-setup.md section 3, docs/policy-testing.md section 17
+#   thinkd --temperature 0.6
+#                         the model tuned with no openers and stopped early, so that it writes
+#                         sentences of its own (the owner's wish, 18/12/2026), makes sense more
+#                         often at 0.6 than at thinkd's 0.8: about one of its own sentences in
+#                         four or five is off, against two in five. docs/llm-voice.md section 8
+if [[ -n "$SAYD_ARGS" && " ${DAEMONS[*]} " == *" sayd "* ]]; then
+  [[ "$SAYD_ARGS" != *--make-nice* ]] || grep -q 'make_nice' "${MICRODUCK_DIR}/say/src/main.rs" \
+    || die "this sayd has no --make-nice; push with SAYD_ARGS="
+  [[ "$SAYD_ARGS" != *--first-part-s* ]] || grep -q 'first_part_s' "${MICRODUCK_DIR}/say/src/main.rs" \
+    || die "this sayd has no --first-part-s; push with SAYD_ARGS="
+  [[ "$SAYD_ARGS" != *--body-* ]] || grep -q 'body_roll' "${MICRODUCK_DIR}/say/src/main.rs" \
+    || die "this sayd has no --body-roll; push with SAYD_ARGS set without the --body- arguments"
+  if [[ "$SAYD_ARGS" == *--words-only* || "$SAYD_ARGS" == *--first-part-s* ]]; then
+    ssh "$BOARD" 'test -s /opt/robot/speech/kitten/front.onnx -a -s /opt/robot/speech/kitten/decoder.onnx' \
+      || say "NOTE: the voice network's two halves are not on the robot; sayd will make every sentence whole until scripts/speech/push-voice-halves.sh has run"
+  fi
+  mkdir -p "${STAGE}/systemd/sayd.service.d"
+  cat > "${STAGE}/systemd/sayd.service.d/dukki.conf" <<EOF
+# Installed by push-daemons.sh (SAYD_ARGS). Delete this file, systemctl daemon-reload and restart
+# sayd for its own defaults.
+[Service]
+ExecStart=
+ExecStart=/opt/robot/daemon/current/bin/sayd ${SAYD_ARGS}
+EOF
+fi
+if [[ -n "$THINKD_ARGS" && " ${DAEMONS[*]} " == *" thinkd "* ]]; then
+  mkdir -p "${STAGE}/systemd/thinkd.service.d"
+  cat > "${STAGE}/systemd/thinkd.service.d/dukki.conf" <<EOF
+# Installed by push-daemons.sh (THINKD_ARGS).
+[Service]
+ExecStart=
+ExecStart=/opt/robot/daemon/current/bin/thinkd ${THINKD_ARGS}
+EOF
+fi
+
+# padd, the gamepad. --home-autonomy: a tap of the middle button (PS) asks robotd for the duck on
+# its own, on and then off, which is all `robotctl autonomous on|off` does; autod stands the robot
+# up and goes, and with --fresh-map above starts from an empty map. The pad goes quiet as it
+# switches on, and the robot greets; switched off, it coos and the pad drives. A tap only: the
+# long hold that powers the pad off does nothing. It needs microduck dukki's padd; upstream's
+# refuses the argument and would not start.
+if [[ -n "$PADD_ARGS" && " ${DAEMONS[*]} " == *" padd "* ]]; then
+  [[ "$PADD_ARGS" != *--home-autonomy* ]] || grep -q 'home_autonomy' "${MICRODUCK_DIR}/padd/src/main.rs" \
+    || die "this padd has no --home-autonomy; push with PADD_ARGS= for upstream's pad"
+  mkdir -p "${STAGE}/systemd/padd.service.d"
+  cat > "${STAGE}/systemd/padd.service.d/dukki.conf" <<EOF
+# Installed by push-daemons.sh (PADD_ARGS). Delete this file, systemctl daemon-reload and restart
+# padd for its own defaults.
+[Service]
+ExecStart=
+ExecStart=/opt/robot/daemon/current/bin/padd ${PADD_ARGS}
+EOF
+fi
+
 # autod, the duck on its own, as Dukki runs it. It is idle until robotd's switch goes on (robotctl
 # autonomous on; [autonomous] enabled for every boot). What the arguments are for:
 #   --no-body-pose        a body pose makes robotd stand the robot on its stand network, which on Dukki
@@ -232,6 +347,13 @@ fi
 #                         60 to 100 % of the top speed, less a third as the brain's energy runs down,
 #                         and with no naps it stays down (fifth run, 07/12/2026: 0.22 m/s asked on
 #                         average). Corners and anything within 0.35 m still slow it
+#   --fresh-map           the map is wiped each time somebody switches the duck on (robotctl
+#                         autonomous on, the pad): every outing starts a map of its own from where
+#                         the duck stands. The owner asked for it as the default (18/12/2026),
+#                         having asked for a wipe before nearly every run. Not when autod starts
+#                         with the switch already on (a restart mid-outing). To keep a map from one
+#                         outing to the next, take this out; robotctl map wipe --yes still wipes
+#                         by hand
 #   --walk-turns          a turn of more than 40 degrees towards the next corner is walked, on a
 #                         circle of 0.17 to 0.28 m radius, where the map has seen the floor it crosses
 #                         clear for 0.3 m either side and nothing is within 0.35 m ahead; as shipped
@@ -313,6 +435,30 @@ fi
 #   --see-again-s 20      the same thing is not spoken of again for this long (as written 45)
 #   --see-gap-s 5         nor anything seen within this long of the end of anything said (as
 #                         written 8)
+#   --remember            where the things the camera names are: each is put on mapd's map (a thing
+#                         on the floor where the foot of its box meets the floor, a thing on a
+#                         table or wall at the first wall the map has that way), kept in
+#                         /var/lib/autod/things.json, and listed on the status socket for the
+#                         dashboard's map. A remembered thing met again where it was, or a
+#                         person or pet met somewhere else, gets a word of its own (sayd's
+#                         saw_again and saw_moved lines: push sayd with it). Needs --see
+#                         (docs/vision-setup.md section 8)
+#   --greet               walk up to the people, cats and dogs the camera finds and greet them: a
+#                         word on setting off, a walk to half a metre short of where the memory
+#                         has them (round what the map knows is in the way), and a greeting
+#                         there, looking up at a person. Each kind is left alone for three
+#                         minutes after a visit (--greet-again-s 180), and somebody is walked
+#                         up to only from within 3 m, found in three looks at 0.6 or better
+#                         (--greet-score). sayd's approach, greet and missed lines: push sayd
+#                         with it. Needs --remember (docs/vision-setup.md section 9)
+#   --say-socket /run/thinkd/think.sock
+#                         ask thinkd for the duck's words in sayd's place: a language model on
+#                         the NPU writes each remark for the occasion, what the camera has in
+#                         view and how the robot is, and sayd says it a piece at a time as it is
+#                         written. A remark the model cannot answer goes to sayd's phrases as
+#                         before. Push thinkd and sayd with it, and put the model on the board
+#                         first (docs/llm-voice.md section 6); with no thinkd running the duck
+#                         says nothing, so leave the argument out on a robot without one
 # They need microduck dukki's autod; upstream's refuses the arguments and would not start.
 if [[ -n "$AUTOD_ARGS" && " ${DAEMONS[*]} " == *" autod "* ]]; then
   grep -q 'status_socket' "${MICRODUCK_DIR}/autod/src/main.rs" \
@@ -321,10 +467,18 @@ if [[ -n "$AUTOD_ARGS" && " ${DAEMONS[*]} " == *" autod "* ]]; then
     || die "this autod has no --floor-plane-m; push with AUTOD_ARGS set without it"
   [[ "$AUTOD_ARGS" != *--floor-derived-m* ]] || grep -q 'floor_derived_m' "${MICRODUCK_DIR}/autod/src/main.rs" \
     || die "this autod has no --floor-derived-m; push with AUTOD_ARGS set without it"
+  [[ "$AUTOD_ARGS" != *--fresh-map* ]] || grep -q 'fresh_map' "${MICRODUCK_DIR}/autod/src/main.rs" \
+    || die "this autod has no --fresh-map; push with AUTOD_ARGS set without it"
   [[ "$AUTOD_ARGS" != *--speak* ]] || grep -q 'say_socket' "${MICRODUCK_DIR}/autod/src/main.rs" \
     || die "this autod has no --speak; push with AUTOD_ARGS set without it"
   [[ "$AUTOD_ARGS" != *--see* ]] || grep -q 'media_socket' "${MICRODUCK_DIR}/autod/src/main.rs" \
     || die "this autod has no --see; push with AUTOD_ARGS set without it"
+  [[ "$AUTOD_ARGS" != *--remember* ]] || grep -q 'remember: bool' "${MICRODUCK_DIR}/autod/src/main.rs" \
+    || die "this autod has no --remember; push with AUTOD_ARGS set without it"
+  [[ "$AUTOD_ARGS" != *--greet* ]] || grep -q 'greet: bool' "${MICRODUCK_DIR}/autod/src/main.rs" \
+    || die "this autod has no --greet; push with AUTOD_ARGS set without it"
+  [[ "$AUTOD_ARGS" != *think.sock* ]] || [[ -f "${MICRODUCK_DIR}/think/src/bin/thinkd.rs" ]] \
+    || die "this checkout has no thinkd; push with AUTOD_ARGS set without --say-socket"
   mkdir -p "${STAGE}/systemd/autod.service.d"
   cat > "${STAGE}/systemd/autod.service.d/dukki.conf" <<EOF
 # Installed by push-daemons.sh (AUTOD_ARGS). Delete this file, systemctl daemon-reload and restart

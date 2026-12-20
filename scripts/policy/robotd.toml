@@ -60,7 +60,21 @@ mouth_alpha = 0.2
 # reads about 5 %: mapd runs with odom_cal.forward_scale=0.9 while this is the walk policy
 # (scripts/compute/push-daemons.sh, docs/mapping-study.md section 22). To go back: swap the two lines below
 # and take the forward scale out of mapd's settings.
-walk = "/opt/robot/policies/dukki/dukki_walk_softJ_19492.onnx"
+# On trial from 19/12/2026: bodyA 20991 (run 2026-12-19_16-25-21_dukki-walk-bodyA), softJ 19492 fine-tuned
+# 1,500 iterations to follow the body command's roll and pitch while it stands (about three quarters of what
+# is asked; no height), with every action held to softJ's while walking and while standing with no pose. It
+# is for the body shifting when the duck talks (sayd --body-roll/--body-pitch, robotd dukki.bodySway). In
+# simulation the walk is softJ's on landing, speed, odometry, head and kicks (docs/policy-testing.md
+# section 17). To go back: restore robotd.toml.softJ19492-before-bodyA-20261219, or swap the two lines below.
+# bodyA leaned too little to see: on the robot 7 degrees forward and back but 3 to a side (lean test,
+# section 17.4). From 20:30 on 19/12/2026, at the user's word, bodyB 20991 (run
+# 2026-12-19_17-15-23_dukki-walk-bodyB): the same with a term for the height, so it also crouches (16 mm of
+# 20 asked in simulation), for a bob while it talks (sayd --body-z). While crouched it falls more to a hard
+# kick (25 of 96 against 4 at 0.7 m/s, 20 mm down); standing straight it is softJ. To go back: restore
+# robotd.toml.bodyA20991-before-bodyB-20261219, or swap the lines below.
+walk = "/opt/robot/policies/dukki/dukki_walk_bodyB_20991.onnx"
+# walk = "/opt/robot/policies/dukki/dukki_walk_bodyA_20991.onnx"
+# walk = "/opt/robot/policies/dukki/dukki_walk_softJ_19492.onnx"
 # walk = "/opt/robot/policies/dukki/dukki_walk_nohopF_18493.onnx"
 # Stand-up softer 10750 (run 2026-12-01_20-34-20_dukki-standup-softer-kp1-kdr): gentle 10250 fine-tuned with
 # the penalty on fast trunk motion starting at 4 rad/s (gentle's started at 6) and joint friction drawn around

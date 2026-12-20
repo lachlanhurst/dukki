@@ -8,8 +8,10 @@ To install one, copy it to `/opt/robot/policies/dukki/` on the robot and point a
 
 | File | Slot | Run (`logs/rsl_rl/...`) | Notes |
 |---|---|---|---|
-| `dukki_walk_freshD_15995.onnx` | `walk`, also standing still | `velocity/2026-12-01_02-59-22_dukki-walk-freshD-s4` | Run D: from scratch, mirror loss, joint friction drawn around the robot's own (0.4 to 2 times, one or two sticky joints); on the robot from 01/12/2026; legs filter 0.84 (policy-fresh-run-plan.md section 10) |
-| `dukki_walk_nohopF_18493.onnx` | `walk`, on trial | `velocity/2026-12-05_18-33-21_dukki-walk-nohopF` | Run D 15995 fine-tuned 2,500 iterations with a cost on the time with no sole on the floor (`DUKKI_NO_FLIGHT=-20`), so the contact odometry stops losing distance at each step; on the robot from 06/12/2026 for a first pad session (mapping-study.md sections 12 and 13) |
+| `dukki_walk_bodyB_20991.onnx` | `walk`, also standing still, on trial from 20:30 on 19/12/2026 | `velocity/2026-12-19_17-15-23_dukki-walk-bodyB` | softJ 19492 fine-tuned 1,500 iterations to follow a body pose while it stands: it leans (on the robot 7° forward and back, about 3° to a side, of 8 asked) and crouches (13 mm of 20), softJ held everywhere else; falls more to a hard kick while crouched; for a duck that moves its body when it talks (policy-testing.md section 17) |
+| `dukki_walk_softJ_19492.onnx` | `walk` from 12/12 to 19/12/2026, kept as the way back | `velocity/2026-12-11_20-13-55_dukki-walk-softJ` | nohopF 18493 fine-tuned 1,000 iterations to put its feet down softly, with the head and the standing posture held to nohopF's (policy-testing.md section 16) |
+| `dukki_walk_freshD_15995.onnx` | `walk` from 01/12 to 06/12/2026, still installed | `velocity/2026-12-01_02-59-22_dukki-walk-freshD-s4` | Run D: from scratch, mirror loss, joint friction drawn around the robot's own (0.4 to 2 times, one or two sticky joints); on the robot from 01/12/2026; legs filter 0.84 (policy-fresh-run-plan.md section 10) |
+| `dukki_walk_nohopF_18493.onnx` | `walk` from 06/12 to 12/12/2026, still installed | `velocity/2026-12-05_18-33-21_dukki-walk-nohopF` | Run D 15995 fine-tuned 2,500 iterations with a cost on the time with no sole on the floor (`DUKKI_NO_FLIGHT=-20`), so the contact odometry stops losing distance at each step; on the robot from 06/12/2026 for a first pad session (mapping-study.md sections 12 and 13) |
 | `dukki_standup_softer_10750.onnx` | `stand`, getting up only | `microduck_stand/2026-12-01_20-34-20_dukki-standup-softer-kp1-kdr` | gentle 10250 fine-tuned with the trunk-rate penalty from 4 rad/s and joint friction drawn around the robot's own: a softer, slower get-up; on the robot from 01/12/2026 (policy-testing.md section 14.8) |
 | `dukki_sitstand_still50_11749.onnx` | `sitstand` | `microduck_sitstand/2026-12-02_07-51-25_dukki-sitstand-still50-kp1-kdr` | softcap2 10250 fine-tuned with costs on the soles' speed and the trunk's yaw rate: shuffles about half as much at the start of a sit or rise, rises at about 2.6 rad/s; on the robot from 02/12/2026 (policy-testing.md section 14.10) |
 | `dukki_jump_gearplay_11000.onnx` | skill `jump`, on X | `dukki_jump/2026-11-25_17-18-43_dukki-jump-gearplay-kp1-kdr` | the jump on the gear-play recipe |
@@ -18,6 +20,7 @@ To install one, copy it to `/opt/robot/policies/dukki/` on the robot and point a
 
 | File | Run (`logs/rsl_rl/...`) | Notes |
 |---|---|---|
+| `dukki_walk_bodyA_20991.onnx` | `velocity/2026-12-19_16-25-21_dukki-walk-bodyA` | bodyB 20991 (above) without the term for the height: it leans and does not crouch. In the walk slot from 19:45 to 20:30 on 19/12/2026, still installed (section 17) |
 | `dukki_sitstand_still200_11749.onnx` | `microduck_sitstand/2026-12-02_08-40-17_dukki-sitstand-still200-kp1-kdr` | The same as still50 with costs four times larger: smoother still, less margin at 2 times friction (rose 81% against 97%); installed on the robot, not tried (section 14.10) |
 
 ## Earlier, kept for comparison
