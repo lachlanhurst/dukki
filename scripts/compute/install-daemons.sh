@@ -88,7 +88,7 @@ fi
 
 # 4. The tools typed at a shell on PATH through `current`, replacing a plain copy if one was put
 #    there by hand: robotctl, and sayd, which is its own client (`sayd say`, `sayd remark`).
-for tool in robotctl sayd; do
+for tool in robotctl sayd thinkd; do
   if [[ -x "${RELEASE}/bin/${tool}" ]]; then
     ln -sfn "${INSTALL_DIR}/current/bin/${tool}" "/usr/local/bin/${tool}"
     say "/usr/local/bin/${tool} -> current/bin/${tool}"

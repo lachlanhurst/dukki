@@ -47,10 +47,10 @@ test_tone() {
   grep -q "\[${CARD} *\]" /proc/asound/cards || die "no ${CARD} card; run --check"
   # softvol creates its control on first open, so play a moment of silence before setting it.
   aplay -q -f S16_LE -r 48000 -c 2 -d 1 /dev/zero
-  # Full, from 11/12/2026: it was 80 % (10 dB down), and the user asked for the duck's speech as
-  # loud as it goes. Kept across boots by `alsactl store`.
-  say "setting Speaker to 100%; adjust with: amixer sset Speaker 80% && alsactl store"
-  amixer -q sset Speaker 100%
+  # 90 % (5 dB below full), from 16/12/2026 at the user's word. It was 80 % (10 dB down) at first
+  # and full from 11/12/2026. Kept across boots by `alsactl store`.
+  say "setting Speaker to 90%; adjust with: amixer sset Speaker 80% && alsactl store"
+  amixer -q sset Speaker 90%
   alsactl store 2>/dev/null || true
   say "playing a 440 Hz tone for 3 s on the default device"
   # Generated here rather than with speaker-test, whose long periods under a timeout played nothing.

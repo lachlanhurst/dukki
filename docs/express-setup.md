@@ -91,7 +91,7 @@ What each output shows is decided by a stack of layers. The highest one that is 
 | privacy | a client | whatever the client asks; meant for "the camera is being watched", and nothing below can hide it | whatever the client asks |
 | fault | robotd's state | fallen: red, blinking at 2 Hz | not used |
 | identify | `expressd identify` | white, fast blink, for 10 s by default | not used |
-| mood | a client | whatever the client asks | whatever the client asks |
+| mood | a client: `thinkd`, from 19/12/2026 | the mood of the remark the duck is making, for 30 s (`docs/llm-voice.md` section 6 has the colours) | whatever the client asks |
 | ambient | robotd's state | see below | not used |
 
 The eye's ambient look follows `robot.state`, subscribed at 10 Hz:
@@ -138,6 +138,6 @@ Over the socket, `/run/expressd/express.sock`, one JSON-RPC 2.0 request per line
 
 - The fan's state at boot, before `expressd` runs. On the head_ext carrier it runs at switch-on and then drops to the cooling duty once `expressd` starts, so the gate is driven high somewhere in the boot (the PWM driver claiming the pin with its polarity inverted is the likely cause), despite the 100 kΩ pull-down. Harmless, it fails on, but not yet explained.
 - The camera indicator. mediad has no call that says whether anyone is watching, and robotd's `robot.remoteSessionActive` always answers false. Until mediad sets the `privacy` layer itself when a viewer connects, nothing lights it.
-- A mood source. Upstream's behaviour layer (`docs/ideas/autonomous_behavior.md` in `../microduck`) is where moods would come from; for now, set `mood` by hand or from a script.
+- A mood source for the fan. The eye has one from 19/12/2026: `thinkd` sets the mood of each remark it writes (`docs/llm-voice.md` section 6). Nothing sets the fan's mood, and with the fan on or off only there is little it could say.
 - `identify` over BLE, before authentication, which is what `app-path-design.md` wants it for. Needs a route in `btd`.
 - Colours, periods and the fan curve are constants or flags in `express/src/`. Move them to config if they get tuned often.

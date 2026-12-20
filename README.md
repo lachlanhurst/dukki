@@ -46,6 +46,8 @@ This repository holds the Dukki documentation, the hardware design files (KiCad)
 
 [Seeing things](docs/vision-setup.md) is how Dukki names what its camera sees: an object-detection network on the board's NPU, run by `mediad`, that reports people, pets and household things as labelled boxes.
 
+[A language model on the board](docs/llm-setup.md) is the bench stage of Dukki making up what it says: a small language model on the NPU beside the detector, its reply spoken as it is written, and what that costs the rest of the robot. [A voice of its own](docs/llm-voice.md) is the next stage: what the robot tells the model, the lines written in Dukki's voice, a model tuned on them and converted for the board, and `thinkd`, the daemon that has the model write what the duck says and `sayd` say it as it is written.
+
 [Head carrier PCB](docs/head-pcb.md) is the design note for the CM4 carrier in the head (head_ext as built), which replaces the Waveshare CM4-NANO-A and the loose head breakouts.
 
 [Bridge carrier PCB](docs/bridge-pcb.md) is the design note for the trunk board that carries the STM32 bridge and the trunk IMU, with the soft power switch, the 5 V buck and the fused servo segments.

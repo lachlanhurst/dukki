@@ -57,6 +57,7 @@ All in `scripts/compute/`. They keep their downloads and builds in `RK_FLASH_DIR
 | `setup-speech.sh` | Board, as root | Installs espeak-ng and fetches the text-to-speech network (KittenTTS 0.8 nano, 58 MB, checked against its SHA-256) into `/opt/robot/speech/kitten` for `sayd`. `--check` shows what is there. See `speech-setup.md`. |
 | `setup-npu.sh` | Board, as root | Fetches Rockchip's NPU runtime (`librknnrt.so` 2.3.2, checked against its SHA-256) into `/usr/lib` for `mediad`'s detectors. Changes nothing under `/boot`: the RK3576's NPU node and driver are in this image already. `--check` shows the driver, the runtime and the installed models. See `vision-setup.md`. |
 | `push-detector.sh` | Mac | Installs a built things-detector model (from `scripts/detector/build-things.sh`, run on blackbox) into `/opt/robot/detector/things` and restarts `mediad`. See `vision-setup.md`. |
+| `setup-llm.sh` | Board, as root | Fetches Rockchip's language-model runtime (`librkllmrt.so` 1.3.1) and three small models converted for the RK3576 (1.8 GB) into `/opt/robot/llm`, each checked against its SHA-256, for the bench programs of microduck's `think` crate. Touches no daemon. `--check` shows what is there. See `llm-setup.md`. |
 | `push-daemons.sh` | Mac | Cross-builds Microduck daemons from `../microduck` with `cargo zigbuild`, and installs them on the board through `install-daemons.sh`. See section 5.8. |
 | `setup-media.sh` | Board, as root | GStreamer, the RK3576 builds of MPP and RGA, and udev rules for the VPU, `dma_heap` and `/dev/camera-main`. Run before pushing `mediad`. See `camera-setup.md` section 8. |
 | `install-daemons.sh` | Board, as root | Installs a staged set of binaries, units and sysusers files in upstream's `/opt/robot/daemon/current` layout. Run by `push-daemons.sh`. |
@@ -281,12 +282,15 @@ The buttons, in PS4 names (`padd` uses Xbox names: Cross is A, Options is Start,
 | Options | First press: torque on, holding the posture it finds (a seated robot ramps to the seat pose). Second press: the policy on; a seated robot rises through the sit-stand policy first. After that each press turns the policy off or on. Held 1.5 s: home pose |
 | Left stick, right stick | Walk and turn, scaled to `[pad_drive]` in `robotd.toml` |
 | Cross | Sit, then stand, through the sit-stand policy |
+| PS, tapped | The duck on its own, on and then off (from 19/12/2026, `padd --home-autonomy`, which `push-daemons.sh padd` sets): see below |
 | Share held 2 to 4 s | Rest: sits and goes limp |
 | Share held 4 s or more | Powers the robot off |
 | R2 | Opens the mouth as far as the trigger is pressed, and quacks once as it goes past 30% |
 | L2 | Opens the mouth the same way, and plays the "wheee" for as long as it is held |
 | L1, R1, Triangle | The emotions `yes`, `no` and `excited` (since the 0.23.0 merge): a nod, a head shake and an excited look-up with the beak opening, played by the stand-up policy. All three stay inside its trained head and body ranges (`upstream/microduck.md`). They need the emotion files beside robotd, which `push-daemons.sh robotd` installs in `current/emotions` (from 23/11/2026; before that robotd answered "no skill named yes") |
 | Circle | Ground pick: Dukki has no such policy, so leave it alone |
+
+A tap of PS starts and stops an autonomy run with no computer and no network: it asks robotd for what `robotctl autonomous on` and `off` ask for. On, the robot greets, the pad goes quiet at once, and autod wipes the map (`--fresh-map`), stands the robot up if its policy is off, and goes. Any other touch of the pad takes over as before, and the duck carries on 30 s after the last touch (`[autonomous] pad_idle_s`). A second tap of PS switches it off: the robot coos, stands still, and the pad drives. Only a tap counts, since holding PS for ten seconds is how the pad powers itself off. Upstream has the flashlight on this button, which Dukki does not have; all four D-pad arrows are taken (they choose what the sticks do: left walk, right walk and look, up head only, down crouch and lean), and Square is bound to `jump` in `robotd.toml`. Nothing records a run started this way: `map_record.py` still needs starting from a computer.
 
 The mouth follows the triggers only while the policy is running (Options pressed twice): with the robot limp or holding a pose, robotd keeps the mouth where its hold pose has it. The sounds need no policy. Two settings in `robotd.toml` make the mouth close and move smoothly (microduck `dukki` 1d8b1bb4): `[bus] bridge_mouth_kp = 4.0`, since at the legs' kp the beak stopped about 3° short of closed, and `[control] mouth_alpha = 0.2`, which eases the opening so the stiffer mouth does not snap.
 

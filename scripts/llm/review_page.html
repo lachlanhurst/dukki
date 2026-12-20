@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<title>Dukki's lines review</title>
+<meta name="claude:search" content="Review of what the robot duck says: mark sample lines to cut or to have more of, and answer the questions about its voice.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f1f5f5; --surface: #ffffff; --ink: #122a2d; --muted: #587073; --line: #d3dede; --chip: #e5ecec;
+  --teal: #0b6a6a; --yolk: #f4b81a; --yolk-soft: #fdf2cc; --on-yolk: #2c2100;
+  --cut: #b2413a; --cut-soft: #f8e7e5; --on-cut: #ffffff;
+  --display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
+  --body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1718; --surface: #142224; --ink: #e2ecec; --muted: #8ba1a3; --line: #263a3d; --chip: #1d3033;
+    --teal: #62c9c3; --yolk: #f4b81a; --yolk-soft: #352b0c; --on-yolk: #2c2100;
+    --cut: #e8857c; --cut-soft: #381c1a; --on-cut: #2a0906;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1718; --surface: #142224; --ink: #e2ecec; --muted: #8ba1a3; --line: #263a3d; --chip: #1d3033;
+  --teal: #62c9c3; --yolk: #f4b81a; --yolk-soft: #352b0c; --on-yolk: #2c2100;
+  --cut: #e8857c; --cut-soft: #381c1a; --on-cut: #2a0906;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 4.5rem; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.5 var(--body); -webkit-text-size-adjust: 100%; }
+button, input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.wrap { max-width: 50rem; margin: 0 auto; padding: 0 1.25rem; }
+
+.bar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.bar .wrap { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; padding-top: .6rem; padding-bottom: .6rem; }
+.bar nav { display: flex; flex-wrap: wrap; gap: .1rem 1rem; flex: 1 1 auto; }
+.bar a { color: var(--ink); text-decoration: none; font-weight: 600; font-size: .9rem; }
+.bar a:hover { color: var(--teal); text-decoration: underline; }
+.tally { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tally b { color: var(--ink); font-weight: 600; }
+.status { font-size: .85rem; color: var(--muted); display: inline-flex; align-items: center; gap: .4rem; }
+.status::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted); }
+.status[data-s="saved"]::before { background: var(--teal); }
+.status[data-s="saving"]::before { background: var(--yolk); }
+.status[data-s="trouble"]::before, .status[data-s="local"]::before { background: var(--cut); }
+
+header.top { padding: 3rem 0 1rem; }
+h1 { font: 700 clamp(2rem, 6vw, 3.1rem)/1.05 var(--display); letter-spacing: -.02em; margin: 0 0 .9rem; }
+h1 span { box-shadow: inset 0 -.42em 0 var(--yolk-soft); }
+.lede { font-size: 1.1rem; max-width: 38rem; margin: 0 0 1.5rem; }
+.how { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.how li { background: var(--surface); border: 1px solid var(--line); border-radius: .6rem; padding: .8rem .9rem; font-size: .93rem; }
+.how b { display: block; font-family: var(--display); font-size: 1rem; margin-bottom: .15rem; }
+.private { color: var(--muted); font-size: .85rem; margin: 1rem 0 0; }
+
+section { padding: 2.5rem 0 0; }
+h2 { font: 700 1.6rem/1.15 var(--display); letter-spacing: -.01em; margin: 0 0 .3rem; }
+.blurb { color: var(--muted); margin: 0 0 1.1rem; max-width: 38rem; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: .7rem; }
+
+.q { padding: 1rem 1.1rem 1.1rem; border-top: 1px solid var(--line); }
+.q:first-child { border-top: 0; }
+.q h3 { font: 600 1.02rem/1.3 var(--body); margin: 0 0 .15rem; }
+.help { color: var(--muted); font-size: .9rem; margin: 0 0 .65rem; max-width: 40rem; }
+.opts { display: flex; flex-wrap: wrap; gap: .4rem; }
+.opt, .mark, .opener { border: 1px solid var(--line); background: var(--surface); border-radius: 99rem; padding: .32rem .8rem; cursor: pointer; font-size: .9rem; font-weight: 500; line-height: 1.3; }
+.opt:hover, .mark:hover, .opener:hover { border-color: var(--muted); }
+.opt[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+input.note, textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: .45rem; padding: .45rem .6rem; font-size: .92rem; }
+input.note::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+.q input.note { margin-top: .6rem; max-width: 30rem; }
+textarea { min-height: 5.5rem; resize: vertical; line-height: 1.45; }
+textarea.big { min-height: 13rem; }
+
+.sec { padding: .2rem 0; border-top: 1px solid var(--line); }
+.sec:first-child { border-top: 0; }
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .45rem; padding: .85rem 1.1rem .2rem; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--teal); }
+.tag { background: var(--chip); color: var(--muted); border-radius: .3rem; padding: .05rem .4rem; font-weight: 500; letter-spacing: 0; text-transform: none; font-size: .78rem; }
+ul.lines { list-style: none; margin: 0; padding: 0 0 .4rem; }
+.line { display: grid; grid-template-columns: 1fr auto; gap: .3rem .9rem; align-items: start; padding: .55rem 1.1rem; border-left: 3px solid transparent; }
+.say { margin: 0; font-size: 1.03rem; line-height: 1.45; }
+.marks { display: flex; gap: .35rem; }
+.mark { padding: .22rem .65rem; font-size: .82rem; color: var(--muted); white-space: nowrap; }
+.mark.cut[aria-pressed="true"] { background: var(--cut); border-color: var(--cut); color: var(--on-cut); }
+.mark.more[aria-pressed="true"] { background: var(--yolk); border-color: var(--yolk); color: var(--on-yolk); }
+.line[data-m="cut"] { background: var(--cut-soft); border-left-color: var(--cut); }
+.line[data-m="cut"] .say { text-decoration: line-through; text-decoration-color: var(--cut); color: var(--muted); }
+.line[data-m="more"] { background: var(--yolk-soft); border-left-color: var(--yolk); }
+.line input.note { grid-column: 1 / -1; background: var(--surface); }
+.line .where { grid-column: 1 / -1; padding: 0; }
+.where.flat { padding-left: 0; }
+.where.gap { padding-top: 1.4rem; }
+@media (max-width: 34rem) { .line { grid-template-columns: 1fr; } }
+
+.ogroup { padding: .8rem 1.1rem 1rem; border-top: 1px solid var(--line); }
+.ogroup:first-child { border-top: 0; }
+.ogroup h3 { margin: 0 0 .5rem; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--teal); }
+.opener[aria-pressed="true"] { background: var(--cut-soft); border-color: var(--cut); color: var(--muted); text-decoration: line-through; text-decoration-color: var(--cut); }
+
+.end { padding: 2.5rem 0 5rem; }
+.copy { background: var(--ink); color: var(--bg); border: 0; border-radius: .5rem; padding: .6rem 1.1rem; font-weight: 600; cursor: pointer; }
+.end p { color: var(--muted); font-size: .9rem; max-width: 36rem; }
+#dump { margin-top: .8rem; min-height: 12rem; font-size: .82rem; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="bar"><div class="wrap">
+  <nav aria-label="Sections">
+    <a href="#questions">Questions</a>
+    <a href="#lines">Lines</a>
+    <a href="#said">What it said</a>
+    <a href="#openers">Opening words</a>
+    <a href="#yours">Yours</a>
+  </nav>
+  <span class="tally" id="tally"></span>
+  <span class="status" id="status" data-s="wait" role="status" aria-live="polite">Connecting</span>
+</div></div>
+
+<main class="wrap">
+  <header class="top">
+    <h1>What should <span>Dukki</span> say?</h1>
+    <p class="lede" id="lede"></p>
+    <ul class="how">
+      <li><b>Leave it alone and it stays</b>Only mark the lines you have a view on. Most need nothing.</li>
+      <li><b>Cut, or More like this</b>Cut is for a line that is wrong for Dukki. More like this is for one that is Dukki. A word on why helps and is not needed.</li>
+      <li><b>No need to finish</b>The questions and one section of lines tell me most of it. Everything saves as you go, so you can come back.</li>
+    </ul>
+    <p class="private">Your marks are saved with this page, which only you can open unless you share it.</p>
+  </header>
+
+  <section id="questions">
+    <h2>Questions</h2>
+    <p class="blurb">The ones only you can answer. Tap an answer again to clear it.</p>
+    <div id="qs"></div>
+  </section>
+
+  <section id="lines">
+    <h2>The written lines</h2>
+    <p class="blurb" id="linesblurb"></p>
+    <div id="groups"></div>
+  </section>
+
+  <section id="said">
+    <h2>What it said on the robot</h2>
+    <p class="blurb">Replies the tuned model gave in the two runs on 17 December, each under the situation it was given. About one in eight has a sentence of the model's own; those are where it goes wrong, and where it would get better with more lines to learn from.</p>
+    <div class="card"><ul class="lines" id="replies"></ul></div>
+  </section>
+
+  <section id="openers">
+    <h2>Opening words</h2>
+    <p class="blurb">Every one of the short starts the robot keeps ready as sound, by the kind of start it is. Tap one to cut it.</p>
+    <div class="card" id="openerlist"></div>
+  </section>
+
+  <section id="yours">
+    <h2>Yours</h2>
+    <p class="blurb">Easier after reading some of the lines above.</p>
+    <div class="card" id="own"></div>
+  </section>
+
+  <div class="end">
+    <button type="button" class="copy" id="copy">Copy everything as text</button>
+    <p>A spare copy of your marks and answers, for pasting into the chat if the page could not save them. When you have done as much as you want to, say so in the chat and I will read the page.</p>
+    <textarea id="dump" readonly hidden aria-label="Your marks and answers as text"></textarea>
+  </div>
+</main>
+
+<script>
+(function () {
+"use strict";
+const DATA = /*DATA*/null;
+if (!DATA) return;
+
+const QUESTIONS = [
+  { title: "How it sounded", items: [
+    { id: "q-pause", q: "The gap between the opening word and the rest of the line",
+      help: "On the robot the opening word comes within half a second, and the line follows about 0.6 s after it ends, 1.5 s at worst.",
+      opts: ["Didn't notice it", "Noticed, and it's fine", "Too long"] },
+    { id: "q-amount", q: "How much it talks",
+      help: "It was talking for about a third of each run.",
+      opts: ["Less", "About right", "More"] },
+    { id: "q-grated", q: "Anything that grated, or that you liked, by ear", text: true,
+      help: "A phrase it said too often, a word the voice says badly, a kind of remark you had had enough of." },
+  ] },
+  { title: "The voice", items: [
+    { id: "q-aussie", q: "How Australian should it be?",
+      help: "Now: hardly. In about 1,200 lines there is one g'day, five mates, a righto and a reckon. It does say telly.",
+      opts: ["Not at all", "A touch, as now", "Noticeably", "Properly"] },
+    { id: "q-cheek", q: "How cheeky towards people?",
+      help: "Now: fond of them, some cheek, never unkind, and the joke is on itself more often than on anyone else.",
+      opts: ["Gentler", "As now", "Cheekier"] },
+    { id: "q-third", q: "Saying its own name",
+      help: "About one reply in twenty has Dukki in the third person, as you asked: now and again.",
+      opts: ["Less", "As now", "More"] },
+    { id: "q-pronoun", q: "Is Dukki an it, a he or a she?",
+      help: "For lines where it talks about itself from outside, and for what I write about it.",
+      opts: ["It", "He", "She", "They"] },
+    { id: "q-openers", q: "How often it starts with an opening word",
+      help: "Four replies in five start with one (Oh! Hmm. Right.). They are what gets a sound out in under half a second; a reply without one takes about two seconds to start.",
+      opts: ["Fewer, and I'll take the slower start", "As now", "As now, but fix the ones that don't fit their line"] },
+  ] },
+  { title: "The house", items: [
+    { id: "q-house", q: "What is true of where it lives?", multi: true,
+      help: "So the lines lean on what is there and leave out what is not. Some now mention a vacuum cleaner, an upstairs and the telly. Tap all that apply.",
+      opts: ["A cat", "A dog", "Another pet", "A robot vacuum", "An ordinary vacuum", "A telly on the wall", "A telly on a stand",
+             "Stairs going down", "Stairs going up", "Carpet or rugs", "Hard floors", "Children", "Visitors often", "A garden it can see"] },
+    { id: "q-home", q: "Who is usually about, and when?", text: true,
+      help: "No names needed. Someone at home in the day, an empty house until evening: it changes which lines about being alone ring true." },
+    { id: "q-floor", q: "What does it meet on the floor?", text: true,
+      help: "Shoes, bags, toys, cables, a pet's bowl: things it could have something to say about." },
+  ] },
+];
+const OWN = [
+  { id: "q-own", q: "Lines of your own", text: true, big: true,
+    help: "One to a line, rough is fine. Ten or twenty in your own words set the voice better than any tick above." },
+  { id: "q-else", q: "Anything else", text: true,
+    help: "Subjects to add, subjects to leave alone, a running joke it should have." },
+];
+
+const KEY = "dukki-lines-review-v1";
+const marks = new Map();    // id -> {m, note, text, kind, where}
+const answers = new Map();  // question id -> {value, note}
+const info = new Map();     // id -> {text, kind, where} for what is on this page
+const rows = new Map();     // id -> the elements that show a mark
+const qEls = new Map();     // question id -> {q, opts: Map, note, text}
+const dirty = new Set();    // paths not yet known to be saved
+const touched = new Set();  // paths changed in this visit
+const want = new Set();     // paths waiting to be written
+const busy = new Set();
+const failing = new Set();
+const timers = new Map();
+let db = null, ready = false, mode = "wait";
+
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const k in attrs || {}) {
+    const v = attrs[k];
+    if (v === false || v == null) continue;
+    if (k === "class") n.className = v; else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids) if (c != null) n.append(c);
+  return n;
+}
+
+// ---- keeping -------------------------------------------------------------------------------
+
+function mirror() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({
+      marks: Object.fromEntries(marks), answers: Object.fromEntries(answers), dirty: [...dirty] }));
+  } catch (e) { /* no storage here: the database is the copy */ }
+}
+function recall() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (!kept) return;
+    for (const id in kept.marks || {}) marks.set(id, kept.marks[id]);
+    for (const id in kept.answers || {}) answers.set(id, kept.answers[id]);
+    for (const p of kept.dirty || []) dirty.add(p);
+  } catch (e) { /* nothing kept */ }
+}
+function docFor(path) {
+  const [col, id] = path.split("/");
+  if (col === "marks") {
+    const r = marks.get(id);
+    if (!r) return null;
+    const i = info.get(id) || r;
+    return { m: r.m, note: r.note || "", text: i.text || "", kind: i.kind || "", where: i.where || "" };
+  }
+  const r = answers.get(id);
+  if (!r) return null;
+  const q = qEls.get(id);
+  return { value: r.value, note: r.note || "", q: q ? q.q.q : "" };
+}
+function save(path, soon) {
+  dirty.add(path); touched.add(path); mirror(); status();
+  clearTimeout(timers.get(path));
+  if (soon) timers.set(path, setTimeout(() => { timers.delete(path); want.add(path); pump(path); }, 800));
+  else { timers.delete(path); want.add(path); pump(path); }
+}
+function flushTimers() {
+  for (const [path, t] of timers) { clearTimeout(t); want.add(path); pump(path); }
+  timers.clear();
+}
+async function pump(path) {
+  if (!db || !ready || busy.has(path) || !want.has(path)) return;
+  busy.add(path);
+  while (want.has(path)) {
+    want.delete(path);
+    const data = docFor(path);
+    try {
+      if (data) await db.doc(path).set(data); else await db.doc(path).delete();
+      failing.delete(path);
+    } catch (e) {
+      failing.add(path); want.add(path); busy.delete(path); status();
+      setTimeout(() => pump(path), 15000);
+      return;
+    }
+  }
+  busy.delete(path);
+  if (!timers.has(path)) dirty.delete(path);
+  mirror(); status();
+}
+function status() {
+  const s = document.getElementById("status");
+  let state = mode, words = "Connecting";
+  if (mode === "local") words = "Kept in this browser only: use Copy everything when done";
+  else if (mode === "wait") words = "Connecting";
+  else if (failing.size) { state = "trouble"; words = "Not saved yet, trying again (kept in this browser)"; }
+  else if (mode === "unread") { state = "trouble"; words = "Could not read what was saved; trying again"; }
+  else if (dirty.size) { state = "saving"; words = "Saving"; }
+  else { state = "saved"; words = "All saved"; }
+  s.dataset.s = state;
+  if (s.textContent !== words) s.textContent = words;
+}
+
+function take(col, snap, map, shape) {
+  const fresh = !(snap.metadata && snap.metadata.fromCache);
+  const seen = new Set();
+  for (const d of snap.docs) {
+    const path = col + "/" + d.id;
+    seen.add(d.id);
+    if (dirty.has(path) || touched.has(path)) continue;
+    map.set(d.id, shape(d.data() || {}));
+  }
+  if (fresh) for (const id of [...map.keys()]) {
+    const path = col + "/" + id;
+    if (!seen.has(id) && !dirty.has(path) && !touched.has(path)) map.delete(id);
+  }
+}
+async function load(attempt) {
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("timeout")), 10000); });
+  try {
+    const [m, a] = await Promise.race([
+      Promise.all([db.collection("marks").limit(1000).get(), db.collection("answers").limit(100).get()]), late]);
+    take("marks", m, marks, v => ({ m: v.m === "more" ? "more" : "cut", note: String(v.note || ""),
+      text: String(v.text || ""), kind: String(v.kind || ""), where: String(v.where || "") }));
+    take("answers", a, answers, v => ({ value: Array.isArray(v.value) ? v.value.map(String) : String(v.value || ""),
+      note: String(v.note || "") }));
+    mode = "saved";
+  } catch (e) {
+    if (attempt < 3) { mode = "unread"; setTimeout(() => load(attempt + 1), 15000); }
+    else mode = "local";
+  } finally { clearTimeout(timer); }
+  if (mode === "saved") {
+    ready = true;
+    for (const p of dirty) if (!timers.has(p)) { want.add(p); pump(p); }
+    mirror(); paintAll();
+  }
+  status();
+}
+async function connect() {
+  const slow = setTimeout(() => { if (!db) { mode = "local"; status(); } }, 10000);
+  let api = null;
+  try { api = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch (e) { api = null; }
+  clearTimeout(slow);
+  if (!api) { mode = "local"; status(); return; }
+  db = api; mode = "wait"; status();
+  load(1);
+}
+
+// ---- marks ---------------------------------------------------------------------------------
+
+function setMark(id, m) {
+  const had = marks.get(id);
+  if (had && had.m === m) marks.delete(id);
+  else marks.set(id, Object.assign({}, info.get(id), { m, note: had ? had.note || "" : "" }));
+  paint(id); tally(); save("marks/" + id);
+}
+function paint(id) {
+  const r = rows.get(id), rec = marks.get(id);
+  if (!r) return;
+  if (r.chip) { r.chip.setAttribute("aria-pressed", rec ? "true" : "false"); return; }
+  if (rec) r.li.dataset.m = rec.m; else delete r.li.dataset.m;
+  r.cut.setAttribute("aria-pressed", rec && rec.m === "cut" ? "true" : "false");
+  r.more.setAttribute("aria-pressed", rec && rec.m === "more" ? "true" : "false");
+  r.note.hidden = !rec;
+  r.note.placeholder = rec && rec.m === "more" ? "What is it about this one? (optional)" : "What is wrong with it? (optional)";
+  if (document.activeElement !== r.note) r.note.value = rec ? rec.note || "" : "";
+}
+function line(item, kind, where, caption) {
+  info.set(item.id, { text: item.text, kind, where });
+  const cut = el("button", { type: "button", class: "mark cut", "aria-pressed": "false" }, "Cut");
+  const more = el("button", { type: "button", class: "mark more", "aria-pressed": "false" }, "More like this");
+  const note = el("input", { class: "note", type: "text", maxlength: "300", hidden: true, "aria-label": "Note on this line" });
+  const li = el("li", { class: "line" }, caption, el("p", { class: "say" }, item.text), el("div", { class: "marks" }, cut, more), note);
+  cut.addEventListener("click", () => setMark(item.id, "cut"));
+  more.addEventListener("click", () => setMark(item.id, "more"));
+  note.addEventListener("input", () => {
+    const rec = marks.get(item.id);
+    if (!rec) return;
+    rec.note = note.value;
+    save("marks/" + item.id, true);
+  });
+  note.addEventListener("blur", flushTimers);
+  rows.set(item.id, { li, cut, more, note });
+  return li;
+}
+function whereLine(label, tags) {
+  const w = el("div", { class: "where" }, label);
+  for (const t of tags || []) w.append(el("span", { class: "tag" }, t));
+  return w;
+}
+
+// ---- answers -------------------------------------------------------------------------------
+
+function blank(rec) {
+  return !rec || ((Array.isArray(rec.value) ? rec.value.length === 0 : !rec.value) && !rec.note);
+}
+function setAnswer(id, rec, soon) {
+  if (blank(rec)) answers.delete(id); else answers.set(id, rec);
+  paintAnswer(id); tally(); save("answers/" + id, soon);
+}
+function paintAnswer(id) {
+  const e = qEls.get(id), rec = answers.get(id) || { value: e.q.multi ? [] : "", note: "" };
+  if (e.opts) for (const [o, b] of e.opts)
+    b.setAttribute("aria-pressed", (Array.isArray(rec.value) ? rec.value.includes(o) : rec.value === o) ? "true" : "false");
+  if (e.note && document.activeElement !== e.note) e.note.value = rec.note || "";
+  if (e.text && document.activeElement !== e.text) e.text.value = Array.isArray(rec.value) ? "" : rec.value || "";
+}
+function question(q) {
+  const box = el("div", { class: "q" }, el("h3", null, q.q), q.help ? el("p", { class: "help" }, q.help) : null);
+  const e = { q };
+  qEls.set(q.id, e);
+  const now = () => Object.assign({ value: q.multi ? [] : "", note: "" }, answers.get(q.id));
+  if (q.text) {
+    e.text = el("textarea", { class: q.big ? "big" : null, "aria-label": q.q, maxlength: "6000" });
+    e.text.addEventListener("input", () => { const r = now(); r.value = e.text.value; setAnswer(q.id, r, true); });
+    e.text.addEventListener("blur", flushTimers);
+    box.append(e.text);
+  } else {
+    e.opts = new Map();
+    const group = el("div", { class: "opts", role: "group", "aria-label": q.q });
+    for (const o of q.opts) {
+      const b = el("button", { type: "button", class: "opt", "aria-pressed": "false" }, o);
+      b.addEventListener("click", () => {
+        const r = now();
+        if (q.multi) r.value = r.value.includes(o) ? r.value.filter(x => x !== o) : r.value.concat(o);
+        else r.value = r.value === o ? "" : o;
+        setAnswer(q.id, r);
+      });
+      e.opts.set(o, b); group.append(b);
+    }
+    e.note = el("input", { class: "note", type: "text", maxlength: "400", placeholder: "Anything to add (optional)", "aria-label": "Note on: " + q.q });
+    e.note.addEventListener("input", () => { const r = now(); r.note = e.note.value; setAnswer(q.id, r, true); });
+    e.note.addEventListener("blur", flushTimers);
+    box.append(group, e.note);
+  }
+  return box;
+}
+
+// ---- the page ------------------------------------------------------------------------------
+
+function tally() {
+  let cut = 0, more = 0;
+  for (const r of marks.values()) if (r.m === "more") more++; else cut++;
+  const t = document.getElementById("tally");
+  t.replaceChildren(el("b", null, String(cut)), " cut · ", el("b", null, String(more)), " more like this · ",
+    el("b", null, String(answers.size)), " of " + qEls.size + " questions");
+}
+function paintAll() {
+  for (const id of rows.keys()) paint(id);
+  for (const id of qEls.keys()) paintAnswer(id);
+  tally();
+}
+function asText() {
+  const out = ["Dukki's lines review", ""];
+  out.push("ANSWERS");
+  for (const [id, e] of qEls) {
+    const r = answers.get(id);
+    if (!r) continue;
+    const v = Array.isArray(r.value) ? r.value.join(", ") : r.value;
+    out.push("- " + e.q.q + ": " + (v || "(no choice)") + (r.note ? " [" + r.note + "]" : ""));
+  }
+  for (const [m, title] of [["more", "MORE LIKE THIS"], ["cut", "CUT"]]) {
+    out.push("", title);
+    for (const [id, r] of marks) {
+      if (r.m !== m) continue;
+      const i = info.get(id) || r;
+      out.push("- (" + (i.kind || "?") + (i.where ? ", " + i.where : "") + ") " + (i.text || id) + (r.note ? " [" + r.note + "]" : ""));
+    }
+  }
+  return out.join("\n");
+}
+
+function build() {
+  const shown = DATA.groups.reduce((n, g) => n + g.sections.reduce((k, s) => k + s.items.length, 0), 0);
+  const many = DATA.written.toLocaleString("en-AU");
+  document.getElementById("lede").textContent = "Here are " + shown + " of the " + many +
+    " lines Dukki's voice was tuned on, and what it came out with on the robot. Mark what to cut and what you want more of. " +
+    "The next set, four or five times the size, gets written from your marks.";
+  document.getElementById("linesblurb").textContent = shown + " of " + many +
+    ", picked at random with at least one from every kind of situation. Where a line has a choice of words or names a thing, one is filled in.";
+
+  const qs = document.getElementById("qs");
+  for (const g of QUESTIONS) {
+    qs.append(el("div", { class: "where flat" }, g.title));
+    const card = el("div", { class: "card" });
+    for (const q of g.items) card.append(question(q));
+    qs.append(card);
+  }
+  const own = document.getElementById("own");
+  for (const q of OWN) own.append(question(q));
+
+  const groups = document.getElementById("groups");
+  for (const g of DATA.groups) {
+    const n = g.sections.reduce((k, s) => k + s.items.length, 0);
+    groups.append(el("div", { class: "where flat gap" }, g.title,
+      el("span", { class: "tag" }, n + " of " + g.of)));
+    groups.append(el("p", { class: "help" }, g.blurb));
+    const card = el("div", { class: "card" });
+    for (const s of g.sections) {
+      const ul = el("ul", { class: "lines" });
+      const where = [s.label].concat(s.tags).join(", ");
+      for (const item of s.items) ul.append(line(item, g.id, where));
+      card.append(el("div", { class: "sec" }, whereLine(s.label, s.tags), ul));
+    }
+    groups.append(card);
+  }
+
+  const replies = document.getElementById("replies");
+  for (const r of DATA.replies)
+    replies.append(line(r, "reply", [r.label].concat(r.tags).join(", "), whereLine(r.label, r.tags)));
+
+  const openers = document.getElementById("openerlist");
+  for (const g of DATA.openers) {
+    const wrap = el("div", { class: "opts" });
+    for (const o of g.items) {
+      info.set(o.id, { text: o.text, kind: "opener", where: g.group });
+      const chip = el("button", { type: "button", class: "opener", "aria-pressed": "false" }, o.text);
+      chip.addEventListener("click", () => setMark(o.id, "cut"));
+      rows.set(o.id, { chip });
+      wrap.append(chip);
+    }
+    openers.append(el("div", { class: "ogroup" }, el("h3", null, g.group), wrap));
+  }
+
+  const copy = document.getElementById("copy"), dump = document.getElementById("dump");
+  copy.addEventListener("click", () => {
+    const text = asText();
+    const shownAsText = () => { dump.hidden = false; dump.value = text; dump.focus(); dump.select(); };
+    if (navigator.clipboard && navigator.clipboard.writeText)
+      navigator.clipboard.writeText(text).then(() => {
+        copy.textContent = "Copied";
+        setTimeout(() => { copy.textContent = "Copy everything as text"; }, 2000);
+      }, shownAsText);
+    else shownAsText();
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) flushTimers(); });
+}
+
+recall();
+build();
+paintAll();
+status();
+connect();
+})();
+</script>
+</body>
+</html>

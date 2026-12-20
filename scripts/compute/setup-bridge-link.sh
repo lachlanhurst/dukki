@@ -2,7 +2,8 @@
 # Runs ON the Radxa CM4 (Armbian, vendor kernel). Enables UART7 on the CM4-NANO-A header (pins 16
 # and 18) for the servo bridge link by compiling bridge-link/microduck-nano-a-uart7.dts and
 # installing it as an Armbian user overlay, makes sure no login console runs on the port, and
-# installs a boot service that moves the port's interrupt off CPU 0 (below). Safe to re-run.
+# installs a boot service that moves the port's interrupt off CPU 0 and keeps the CPU it moves
+# to awake (below). Safe to re-run.
 # Does not reboot; the overlay takes effect on the next boot.
 #
 #   scp -r scripts/compute/setup-bridge-link.sh scripts/compute/bridge-link duck@microduck.local:
@@ -21,6 +22,12 @@
 # service moves it to CPU 3, a Cortex-A53 that takes no others, leaving the A72s to the policy.
 # On the bench the link missed about 3 to 5 replies in 6,000 at 100 Hz on either core, so this
 # is insurance against a busy CPU 0 rather than a measured fix (hardware.md 5.5).
+#
+# The service also keeps that CPU out of its deep idle state. That one is measured (16/12/2026,
+# docs/llm-setup.md section 5): a core in cpu-sleep takes about 370 us to answer an interrupt,
+# many times what the FIFO has, and a reply that arrives while CPU 3 is asleep is overrun and
+# lost. With the robot quiet that was a bus read or two a minute; with a language model writing
+# on the NPU it was 50 to 140 overruns a minute, and with the state off, none to two.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,6 +61,10 @@ check() {
   local irq
   irq="$(cat "/sys/class/tty/${PORT}/irq" 2>/dev/null || true)"
   echo "--- interrupt ${irq:-?} set to CPU $(cat "/proc/irq/${irq}/smp_affinity_list" 2>/dev/null || echo ?) (want ${TUNE_CPU})"
+  local state
+  for state in "/sys/devices/system/cpu/cpu${TUNE_CPU}/cpuidle"/state[1-9]*; do
+    [[ -e "${state}/disable" ]] && echo "--- CPU ${TUNE_CPU} idle state $(cat "${state}/name"): disabled $(cat "${state}/disable") (want 1)"
+  done
   echo "--- receive errors: $(grep "^${PORT#ttyS}:" /proc/tty/driver/serial 2>/dev/null)"
 }
 
@@ -113,6 +124,11 @@ TUNE_CONTENT="#!/bin/sh
 stty -F /dev/${PORT} 2000000 raw -echo || exit 1
 irq=\$(cat /sys/class/tty/${PORT}/irq) || exit 1
 echo ${TUNE_CPU} > /proc/irq/\$irq/smp_affinity_list
+# And that CPU kept out of its deep idle states: waking from one takes longer than the FIFO has,
+# so a reply that arrives while it sleeps is overrun. State 0 (wait for interrupt) stays.
+for state in /sys/devices/system/cpu/cpu${TUNE_CPU}/cpuidle/state[1-9]*; do
+  [ -e \"\$state/disable\" ] && echo 1 > \"\$state/disable\"
+done
 exit 0"
 UNIT_CONTENT="[Unit]
 Description=Move the servo bridge link's UART interrupt off CPU 0

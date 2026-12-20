@@ -36,7 +36,7 @@ ssh duck@microduck.local bash setup-audio.sh --check
 ssh duck@microduck.local bash setup-audio.sh --test
 ```
 
-`--check` should list a `microduck` card, with `simple-card` as its driver. `--test` sets the volume to 100 % and saves it for the next boot (`alsactl store`), plays a 440 Hz tone and then a spoken "front centre". The volume is ALSA's `Speaker` control, a software one, since the amplifier has none: it was 80 % (10 dB below full) until 11/12/2026, when the user asked for the duck's speech as loud as it goes and it was raised to full on the robot. `amixer -c microduck sset Speaker 80% && alsactl store` puts it back.
+`--check` should list a `microduck` card, with `simple-card` as its driver. `--test` sets the volume to 90 % and saves it for the next boot (`alsactl store`), plays a 440 Hz tone and then a spoken "front centre". The volume is ALSA's `Speaker` control, a software one, since the amplifier has none: it was 80 % (10 dB below full) until 11/12/2026, when it was raised to full on the robot for the duck's speech, and 90 % (5 dB below full) from 16/12/2026 at the user's word (the robot was found at 70 % that day). `amixer -c microduck sset Speaker 80% && alsactl store` changes it.
 
 ## 1a. On the head_ext carrier
 
