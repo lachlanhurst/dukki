@@ -190,4 +190,75 @@ What the detector reported while the robot walked: something in 210 of the 1,310
 - Judge it on Dukki's own view of the house, and calibrate on Dukki's frames (section 3). The faults above are the float network's as much as the conversion's: COCO's pictures are mostly not taken from 15 cm off the floor. The walking run's findings need the same check, against saved frames.
 - Speech made on the spot during a walk: the run above only played lines already kept.
 - The duck says what it sees from 11/12/2026 (`autod --see`, `speech-setup.md` section 4). How often it names a thing that is not there is part of the judging above.
-- Remember what was seen and where, and show it on the dashboard's map.
+- Remembering what was seen and where is built (section 8), and so is walking up to people and pets to greet them (section 9); neither has yet run on the robot.
+
+## 8. Where things are (stage 3, 12/12/2026)
+
+`autod --remember` (microduck `docs/design/autonomous.md` section 7, "Where things are") puts each thing the detector names on mapd's map and keeps it: a thing on the floor by where the foot of its box meets the floor, a thing on a table or a wall at the first wall the map has along its bearing. `scripts/policy/map_view.py` draws what is remembered on the map: a diamond with the name, teal for a thing that stays put, violet and fading for one that moves about; O shows or hides them. They are autod's, so they are there while the duck is on its own.
+
+The duck has two new occasions to speak on: `saw_again`, a remembered thing met where it was after two minutes away ("The couch is right where I left it."), and `saw_moved`, a person, pet or ball met somewhere else than last time ("Oh, you've moved.").
+
+Checked off the robot only, by replaying the walking run of section 6 (`autod` example `things_replay`, with the looks `things_watch.py` logged):
+
+| | Findings | Placed by the feet | By the map | Not placed |
+|---|---|---|---|---|
+| person | 89 | 62 | 4 | 23 |
+| chair | 16 | 9 | 6 | 0 (1 while lost) |
+| cat | 7 | 7 | 0 | 0 |
+| sports ball | 6 | 6 | 0 | 0 |
+| bed, potted plant | 4 each | 4 | 0 | 0 |
+| suitcase, vase, bottle, bird, couch | 8 | 5 | 3 | 0 |
+
+- Where the detector found the same thing in several looks, the places agree: the ball six times within 0.2 m over fifteen seconds, the plant three times within 0.2 m, a chair three times within 0.5 m.
+- Most findings of chairs, beds and cats are single looks in places that never repeat. Whether those are furniture seen once or the detector's mistakes is the judging section 7 still owes; the memory shows a thing only from its second look.
+- The recording's clock and the looks' clock were paired to about 0.2 s after the fact, so this says nothing about the 150 ms lag. On the robot autod hears the looks on its own clock.
+
+Still to do: run it on the robot and look at the dashboard beside the room; settle the lag during head sweeps; a thing that is no longer where it was is never noticed missing.
+
+## 9. Walking up to somebody (stage 4, 12/12/2026)
+
+`autod --greet` (microduck `docs/design/autonomous.md` section 7, "Walking up to somebody") has the duck go over to the people, cats and dogs it sees and say hello. It is in Dukki's `AUTOD_ARGS` in `push-daemons.sh`.
+
+What it does:
+
+- **Sets off.** Somebody the memory of section 8 has within 3 m, found in three looks one after another with a score of 0.6 or better among them and seen in the last couple of seconds, interrupts a walk or a stand. The duck says so ("A person! I'm coming over.") and walks to half a metre short of them: by a route over the map round what the map knows is in the way, or the straight line where the map has not seen the floor they stand on.
+- **Arrives.** The walk is the ordinary one, with the obstacle gate and the drop rule on. It ends about 0.6 m from where the memory has them, or sooner when the depth sensor has something ahead that is towards them and about as far off as they are, which is taken to be them.
+- **Greets.** Four to six seconds standing, turned to face them, looking up at a person and across at a pet, with a word ("Hello up there."). If they were not seen for the last 8 s of the way it looks to both sides and says they have gone ("Oh. Where did you go?").
+- **Leaves them alone.** No visit within 30 s of the last, and none to the same kind (person, cat, dog) for three minutes (`--greet-again-s`).
+
+The words are three new occasions in `say/phrases.txt`, each with lines of its own for a person, a dog and a cat: `approach`, `greet` and `missed`, 49 new sentences for sayd to make.
+
+The dashboard rings whoever is being visited (dashed violet, half a metre in radius) and the bar says "walking up to the person" or "greeting the person".
+
+Checked off the robot only, in the brain's test rooms (a corridor with three rooms off it, a person standing in one and a cat sitting in another, the camera stood in for by looks that place them 0.1 to 0.45 m out). Three runs of ten minutes:
+
+| Run | Greetings | From | Nearest on a visit | Floor mapped, with and without greeting |
+|---|---|---|---|---|
+| 1 | 3 | 0.67 to 1.04 m | 0.67 m | 96 % and 98 % |
+| 2 | 4 | 0.57 to 0.87 m | 0.57 m | 98 % and 99 % |
+| 3 | 6 | 0.49 to 0.98 m | 0.49 m | 99 % and 98 % |
+
+None was through a wall, and no visit ended with nobody there (the stand-ins never move).
+
+Replayed over the walking run of section 6 (`things_replay`, which now also counts whom a greeting duck would have set off towards, by the same rule for who and when): twice in the 10.5 minutes, each for a person, 0.31 and 0.55 m off at the time, both inside the 0.75 m at which the duck greets where it stands. Whether somebody was that near the robot at those moments, or the memory puts a near person too near, the recording has no picture to say.
+
+**First run on the robot, 12/12/2026** (`mapsession-greet1-softJ-20261212-163416`, 8.7 minutes from a wiped map, with a person about). No falls, no missed control ticks, 32 stops to mapd. Two visits:
+
+| When | What the memory had | What the duck did | What the depth sensor had ahead |
+|---|---|---|---|
+| 16:35:27 | a person 0.30 m off; the log has one look for it, its box filling the picture | greeted where it stood ("Hello up there.") | something 0.49 m from the beak |
+| 16:39:51 | a person 1.06 m off; the log has no look for it | said it was coming, walked 0.10 m in 0.9 s, stopped and greeted ("Made it. Hello!", 3 s after the first line) | something 0.33 m from the beak, towards them, which the arrival rule took to be them |
+
+What the run showed:
+
+- Both visits were set off by a look or two: the log, at 2 looks a second where autod takes 4, has one for the first and none for the second. The rule counted looks over all the time the person had been known, so once a person had been seen three times any one look was enough. It now wants three looks running (above). Replayed under that rule, with the 2 looks a second `things_watch.py` logged where autod has 4, this run sets off once, and twice with `--greet-again-s 60`.
+- The three-minute rule left most of the run with nobody to greet. The log has a person in twelve separate spells; nine of them fell inside the three minutes after a visit, and the duck's part in those was "Oh, you've moved." and turning away from legs as from any obstacle.
+- The detector seldom calls what the duck sees of a person a person: 40 of 1,048 logged looks, 12 of them at 0.6 or better. Half of the 40 are boxes that fill the picture, which the memory can place only as "at the foot of the picture or nearer".
+- No picture was kept, so whether a person stood where the memory had one at the two visits is known only to whoever was in the room.
+
+Still not checked:
+
+- How well the detector and the memory place a real person as the duck closes in. Under about a metre the camera sees legs and no feet, and the place is then the foot of the picture or the first wall the map has that way.
+- How often it sets off for somebody who is not there. The detector called things a person in 142 of 1,310 looks on the walking run of section 6, unchecked against the picture.
+- A pet, which moves. The duck walks to where it was last seen and does not follow.
+- The head pitched up 26° through a greeting is a stop to mapd like any other; what that stop does to the map has not been looked at.

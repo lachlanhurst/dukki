@@ -24,6 +24,14 @@ heeds them; a violet ring where the floor ended, which is kept), goals it gave u
 squares), what the obstacle gate has in front of it this second (pink dots) and, in the bar, what
 it is doing, the speed it asks for and how far ahead the way is clear. A shows or hides all of it.
 
+A duck that remembers where things are (autod --remember, as push-daemons.sh starts it) has them on
+the map too: a diamond with its name at each thing the camera has named twice or more, teal for a
+thing that stays where it is and violet, fading over the five minutes it is kept, for one that
+moves about (a person, a cat, a dog, a bird, a ball); zoomed in, each also says how many looks it
+was found in. O shows or hides them. They are autod's, so they are there only while the duck is on
+its own. A duck that greets (autod --greet) has a dashed violet ring, half a metre across the
+radius, round whoever it is walking up to or greeting, and the bar says who.
+
 The camera is beside the map: mediad's video (WebRTC, the stream its own console shows) with the
 detectors' boxes drawn over it, each with its name and score, and under it a list of what was seen
 in the last two minutes. The boxes are there when a detector's overlay is on ([things_detector]
@@ -221,6 +229,7 @@ PAGE = r"""<!doctype html>
   <div class="dim" id="more"></div><div id="auto"></div><div id="err"></div></div>
 <div id="keys"><button id="fit" title="F">Fit</button><button id="follow" title="Space">Follow</button>
   <button id="stopsb" class="on" title="S">Stops</button><button id="autob" class="on" title="A">Autonomy</button>
+  <button id="thingsb" class="on" title="O">Things</button>
   <button id="camb" class="on" title="C">Camera</button><button id="clear" title="T">Clear trail</button></div>
 </div>
 <div id="side">
@@ -233,7 +242,7 @@ PAGE = r"""<!doctype html>
 <script>
 const cv = document.getElementById('c'), ctx = cv.getContext('2d'), $ = id => document.getElementById(id);
 let grid = null, img = null, state = null, status = null, age = 0, error = null, version = 0, fitted = false;
-let trail = [], view = {cx: 0, cy: 0, ppm: 90}, follow = false, showStops = true, showAuto = true, auto = null;
+let trail = [], view = {cx: 0, cy: 0, ppm: 90}, follow = false, showStops = true, showAuto = true, showThings = true, auto = null;
 const sx = x => cv.clientWidth / 2 + (x - view.cx) * view.ppm, sy = y => cv.clientHeight / 2 - (y - view.cy) * view.ppm;
 
 function size() { const d = devicePixelRatio || 1; cv.width = cv.clientWidth * d; cv.height = cv.clientHeight * d; draw(); }
@@ -319,6 +328,10 @@ function draw() {
     for (const [p, drop] of auto.hazards || []) {
       ctx.fillStyle = drop ? '#8e44ad' : '#ff5fa2'; ctx.beginPath(); ctx.arc(sx(p[0]), sy(p[1]), 2.5, 0, 7); ctx.fill();
     }
+    if (b.visit) {                                        // whom it is walking up to, or greeting
+      ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 2.5; ctx.setLineDash([5, 4]); ctx.beginPath();
+      ctx.arc(sx(b.visit[0]), sy(b.visit[1]), 0.5 * view.ppm, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    }
     if (b.route.length && pose) {
       const col = b.planned ? '#e67e22' : '#8d939c';
       ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.moveTo(sx(pose.x), sy(pose.y));
@@ -329,6 +342,21 @@ function draw() {
       const g = b.route[b.route.length - 1];
       ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(sx(g[0]), sy(g[1]), 7, 0, 7); ctx.stroke();
       ctx.beginPath(); ctx.arc(sx(g[0]), sy(g[1]), 2.5, 0, 7); ctx.fill();
+    }
+  }
+  // where the things the camera has named are, as autod remembers them (autod --remember)
+  if (showThings && auto && auto.on && auto.things) {
+    ctx.font = '12px -apple-system, system-ui, sans-serif'; ctx.textBaseline = 'middle';
+    for (const t of auto.things) {
+      const x = sx(t.at[0]), y = sy(t.at[1]), r = 6;
+      // a thing that moves about fades over the five minutes it is kept; one that does not stays
+      const a = t.moves ? Math.max(0.3, 1 - 0.7 * t.age_s / 300) : 1, rgb = t.moves ? '124,58,237' : '14,116,144';
+      ctx.fillStyle = 'rgba(' + rgb + ',' + a + ')'; ctx.strokeStyle = 'rgba(255,255,255,' + a + ')'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      const label = t.label + (view.ppm > 110 ? ' ×' + t.seen : ''), w = ctx.measureText(label).width;
+      ctx.fillStyle = 'rgba(255,255,255,' + 0.8 * a + ')'; ctx.fillRect(x + r + 2, y - 8, w + 6, 16);
+      ctx.fillStyle = 'rgba(' + rgb + ',' + a + ')'; ctx.fillText(label, x + r + 5, y);
     }
   }
   if (pose) {
@@ -363,6 +391,7 @@ function text() {
   let a = '';
   if (showAuto && auto && auto.on && auto.brain) {
     const b = auto.brain, c = auto.cmd || [0, 0, 0], said = [b.state.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()];
+    if (b.visit) said[0] = (b.state === 'Greet' ? 'greeting the ' : 'walking up to the ') + (auto.visiting || 'somebody');
     if (b.route.length) {
       let m = 0, at = state && state.pose ? [state.pose.x, state.pose.y] : b.route[0];
       for (const p of b.route) { m += Math.hypot(p[0] - at[0], p[1] - at[1]); at = p; }
@@ -423,14 +452,17 @@ cv.addEventListener('wheel', e => {
 function setFollow(v) { follow = v; $('follow').classList.toggle('on', v); draw(); }
 function setStops(v) { showStops = v; $('stopsb').classList.toggle('on', v); draw(); }
 function setAuto(v) { showAuto = v; $('autob').classList.toggle('on', v); text(); draw(); }
+function setThings(v) { showThings = v; $('thingsb').classList.toggle('on', v); draw(); }
 $('fit').onclick = () => { setFollow(false); fit(); };
 $('follow').onclick = () => setFollow(!follow);
 $('stopsb').onclick = () => setStops(!showStops);
 $('autob').onclick = () => setAuto(!showAuto);
+$('thingsb').onclick = () => setThings(!showThings);
 $('clear').onclick = () => { trail = []; draw(); };
 addEventListener('keydown', e => {
   if (e.key === 'f') { setFollow(false); fit(); } else if (e.key === ' ') { e.preventDefault(); setFollow(!follow); }
   else if (e.key === 's') setStops(!showStops); else if (e.key === 'a') setAuto(!showAuto);
+  else if (e.key === 'o') setThings(!showThings);
   else if (e.key === 't') { trail = []; draw(); }
   else if (e.key === 'c') setCam(!cam.want);
 });
