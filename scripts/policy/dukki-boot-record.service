@@ -1,0 +1,22 @@
+# dukki-boot-record: robotd's state for the first 15 minutes after each boot, in
+# /var/tmp/bootrec/<boot id>.jsonl.gz, the last eight boots kept. A diagnostic for what the robot
+# does the first time the policy takes it after a power-on (scripts/policy/boot_record.py).
+#
+# Install:
+#   scp scripts/policy/boot_record.py root@microduck.local:/usr/local/lib/dukki-boot-record.py
+#   scp scripts/policy/dukki-boot-record.service root@microduck.local:/etc/systemd/system/
+#   ssh root@microduck.local 'systemctl daemon-reload && systemctl enable dukki-boot-record'
+# Remove: systemctl disable dukki-boot-record, and delete the two files.
+
+[Unit]
+Description=Record robotd's state for the first minutes after boot
+After=robotd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/lib/dukki-boot-record.py 900 /var/tmp/bootrec 8
+Nice=10
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

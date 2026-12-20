@@ -972,3 +972,22 @@ Open:
 
 To go back: softJ's or bodyA's line in `scripts/policy/robotd.toml`, or `sayd` run without the `--body-` arguments, which is a still body under any policy.
 
+
+## 18. The lunge out of the seat after a power-on, 20/12/2026
+
+After a power-on the robot sits limp. The first Start (Options) turns the servos on and ramps it to robotd's seat pose over 2 s, and the second hands it to the sit-stand network (still50 11749), which holds the seat for 2 s and rises. On that second Start the robot shook violently. Within a session Start usually finds it standing, which is why it looked tied to the power-on.
+
+### 18.1 What it was
+
+`scripts/policy/boot_record.py`, run from `dukki-boot-record.service` on the robot, records robotd's state for 15 minutes after every boot (`/var/tmp/bootrec/`), and `scripts/policy/boot_summary.py` prints the seconds after each start. Two restarts showed the same thing. On the first tick the network asked for the left hip pitch 20 to 25° deeper than the seat it was handed, and over the next half second it swung the head yaw out to 73° and back, with the trunk at up to 2.4 rad/s, before settling into a seat of its own. The network run offline on the rebuilt observation matched robotd's first tick to the tenth of a degree.
+
+The seat robotd held was the training keyframe (knees ±1.35, hip pitch ∓0.41, ankles and hip rolls 0). On the robot, after a slump, it left the neck 15 to 20° below its target (35 to 40° against 20; at the walking gain of 1 N·m/rad the ramp cannot lift the head from a limp 45°), the hip rolls splayed about 14°, and the trunk leaning back 8 to 16°. The network keeps its own seat elsewhere: the trunk forward at about 5°, the neck at 25 to 27°, the hips about 10° more flexed. Offline, the network's first answer depended on that pose and not on the previous action it was seeded with; from its own seat, a neck sagged to 36 to 40° alone set off a 5 to 9° answer, and the 16° lean-back 34 to 40°. Fed its own output back with the robot frozen, it drifts to the head yaw at 80 to 90°.
+
+### 18.2 What changed (robotd, microduck `dukki-llm`)
+
+- The policy is eased in over 1 s when it takes a robot held in its seat (`Controller::ease_in_from`, `control::HANDOVER_S`): a smoothstep from the held pose to the policy's targets, with the action fed back eased the same way. On the robot (trial 1, 12:30): the first 20 ticks moved under 3° a tick, the biggest step in the first second fell from 20 to 29° to 5 to 10°, and the trunk's peak from 2.3 to 2.4 rad/s to 1.7. The network still steered to the same extreme (hip pitch −64°, head yaw 71°) and back while it eased in: the lunge was slowed, not removed. A Start from a seat the network had settled in itself was still (trunk under 0.05 rad/s).
+- The bring-up seat (`SEAT_POSITION`) is now the network's own: the median of its leg targets over 3,547 settled seated ticks, the neck aimed at 10° so that it lands near the network's 25 to 27°.
+
+On the robot (trial 2, 12:35), with both changes, the user found it much better. The neck landed at 24.6° under its 10° target, where the network keeps it. The legs did not reach the new seat: the hip pitches stopped about 14° short (−18 and +17° against −32 and +28), and the trunk stayed leaned back 16°, so the network still rocked the trunk forward itself 0.8 s into the hand-over. The biggest target step in the first second was 6.9° a tick (29° before any change, 10° in trial 1), and the trunk's peak was 1.5 rad/s (2.3 to 2.4 before, 1.7 in trial 1). What is left is the lean-back: a seat aimed deeper at the hip pitch, as the neck is aimed high, would be the next thing to try.
+
+The rise that follows, two seconds later, is unchanged and still violent: target steps up to 89° a tick and the trunk up to 6.8 rad/s.
